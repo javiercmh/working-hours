@@ -114,6 +114,7 @@ The output visualization strictly tracks and displays these exact core fields in
 7. **Isolate Logic in `store.js`**: DOM manipulation belongs in `ui.js`; math and JSON file reads/writes belong in `store.js`.
 8. **No External Dependencies**: Keep everything vanilla HTML5, modern CSS, and ES Modules (`type="module"`).
 9. **Update `manifest.json`**: Always add newly created files to the `"files"` array in `manifest.json`.
+10. **Bump the Version on Every User-Facing Change**: `manifest.json` `"version"` follows semantic versioning. Bump the **minor** for a new feature (`1.2.0` → `1.3.0`), the **patch** for a fix or polish with no new feature (`1.3.0` → `1.3.1`), and the **major** only for a change that breaks existing `data/*.json` files or removes a feature. Docs-only or tooling-only changes don't bump. Release as a separate commit after the change is pushed: only `manifest.json`, message `Release X.Y.Z`.
 
 ### Testing and user data
 
