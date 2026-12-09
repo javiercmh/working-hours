@@ -2,7 +2,7 @@
 
 An offline-first working-hours tracker for [App²](https://github.com/javiercmh/appapp), built with plain HTML, CSS and JavaScript.
 
-Track shifts and breaks, calculate overtime, mark entries transferred to a spreadsheet, and configure end-of-day reminders. Reminders require App² on Android; browser previews work only while the page is open.
+Track shifts and breaks, calculate overtime, plan time off from your overtime ahead of time, mark entries transferred to a spreadsheet, and configure end-of-day reminders. Reminders require App² on Android; browser previews work only while the page is open.
 
 ## Use with App²
 

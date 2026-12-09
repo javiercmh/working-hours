@@ -27,6 +27,7 @@
   --warning: #b45309;
   --holiday: #0284c7;
   --sick: #9333ea;
+  --timeoff: #0d9488;
 
   --toast-bg: #1e293b;
   --toast-text: #f8fafc;
@@ -58,6 +59,7 @@
     --warning: #fbbf24;
     --holiday: #38bdf8;
     --sick: #c084fc;
+    --timeoff: #2dd4bf;
 
     --tabbar-bg: rgba(9, 13, 22, 0.92);
     --shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.5);
@@ -85,6 +87,7 @@
   --warning: #fbbf24;
   --holiday: #38bdf8;
   --sick: #c084fc;
+  --timeoff: #2dd4bf;
 
   --tabbar-bg: rgba(9, 13, 22, 0.92);
   --shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.5);
@@ -393,8 +396,50 @@ code {
   font-size: 0.95rem;
   font-weight: 700;
 }
+.leave-box.type-timeoff {
+  border-color: color-mix(in srgb, var(--timeoff) 35%, var(--border));
+  background: color-mix(in srgb, var(--timeoff) 8%, var(--inset));
+}
 .leave-box.type-holiday .leave-title { color: var(--holiday); }
 .leave-box.type-sick .leave-title { color: var(--sick); }
+.leave-box.type-timeoff .leave-title { color: var(--timeoff); }
+
+/* --- Planned (future) days --- */
+.date-meta { display: flex; align-items: center; gap: 6px; }
+.future-chip {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.projection,
+.projection-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--inset);
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.projection-value {
+  font-weight: 700;
+  font-size: 0.95rem;
+  font-family: ui-monospace, monospace;
+}
+.projection-value.positive { color: var(--success); }
+.projection-value.negative { color: var(--danger); }
+.upcoming-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
 
 /* --- Autosave status line (replaces the Save button) --- */
 /* --- Buttons --- */
@@ -579,6 +624,33 @@ code {
   color: var(--sick);
   background: color-mix(in srgb, var(--sick) 15%, transparent);
 }
+.type-pill.type-timeoff {
+  color: var(--timeoff);
+  background: color-mix(in srgb, var(--timeoff) 15%, transparent);
+}
+.planned-pill {
+  font-size: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+/* Planned: not yet happened, so no spreadsheet checkbox — a calendar mark instead. */
+.entry-item.planned {
+  border-style: dashed;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--inset));
+}
+.entry-cal {
+  flex-shrink: 0;
+  width: 30px;
+  text-align: center;
+  font-size: 1.1rem;
+  opacity: 0.8;
+}
 .entry-times-row {
   display: flex;
   flex-wrap: wrap;
@@ -708,6 +780,10 @@ code {
 .segmented-2 {
   grid-template-columns: repeat(2, 1fr);
 }
+.segmented-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+.segmented-4 .segment { font-size: 0.8rem; padding: 0 2px; }
 .segment {
   min-height: 40px;
   border: none;

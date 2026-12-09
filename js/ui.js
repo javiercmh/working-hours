@@ -139,12 +139,14 @@ function setTodayStatus(state) {
 const DAY_TYPE_LABELS = {
   work: 'Work',
   holiday: 'Holiday',
-  sick: 'Sick day'
+  sick: 'Sick day',
+  timeoff: 'Time off'
 };
 
 const HALF_DAY_LABELS = {
   holiday: '½ Holiday',
-  sick: '½ Sick'
+  sick: '½ Sick',
+  timeoff: '½ Time off'
 };
 
 function renderTypeControl({ typeId, portionId, workFieldsId, leaveBoxId, leaveLabelId, type, halfDay }) {
@@ -178,6 +180,7 @@ function renderTypeControl({ typeId, portionId, workFieldsId, leaveBoxId, leaveL
     leaveBox.hidden = !fullLeave;
     leaveBox.classList.toggle('type-holiday', type === 'holiday');
     leaveBox.classList.toggle('type-sick', type === 'sick');
+    leaveBox.classList.toggle('type-timeoff', type === 'timeoff');
   }
 
   const leaveLabel = $(leaveLabelId);
@@ -231,11 +234,13 @@ export function updateTodayPreview() {
     overtimeEl: $('today-overtime'),
     overnightEl: $('today-overnight'),
     hintEl: $('today-nonworking-hint'),
-    halfDayHintEl: $('today-halfday-hint')
+    halfDayHintEl: $('today-halfday-hint'),
+    leaveBadgeEl: $('today-leave-badge'),
+    leaveTextEl: $('today-leave-text')
   });
 }
 
-function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, netEl, overtimeEl, overnightEl, hintEl, halfDayHintEl }) {
+function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, netEl, overtimeEl, overnightEl, hintEl, halfDayHintEl, leaveBadgeEl, leaveTextEl }) {
   const netMins = store.calcNetMinutes(start, end, brk);
   const workingDay = store.isWorkingDay(date);
   const targetMins = store.dayTargetMinutes(date, store.settings.dailyTargetTime, { type, halfDay });
@@ -252,9 +257,23 @@ function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, 
     const showHalf = workingDay && store.isLeaveType(type) && halfDay;
     halfDayHintEl.hidden = !showHalf;
     if (showHalf) {
-      const label = type === 'holiday' ? 'Half-day holiday' : 'Half-day sick';
-      halfDayHintEl.textContent = `${label} — daily target halved to ${store.minutesToTime(targetMins)}.`;
+      halfDayHintEl.textContent = store.isTimeOffType(type)
+        ? `Half day off from overtime — worked hours count against the full ${store.minutesToTime(targetMins)} target.`
+        : `${type === 'holiday' ? 'Half-day holiday' : 'Half-day sick'} — daily target halved to ${store.minutesToTime(targetMins)}.`;
     }
+  }
+
+  // Full-day box: holiday/sick are neutral, time off costs the day's target.
+  const dayMins = store.calcDayOvertimeMinutes({ date, type, halfDay }, store.settings.dailyTargetTime);
+  const dayStr = store.minutesToTime(dayMins, true);
+  if (leaveBadgeEl) {
+    leaveBadgeEl.textContent = dayStr;
+    leaveBadgeEl.className = dayMins < 0 ? 'badge negative' : 'badge';
+  }
+  if (leaveTextEl) {
+    leaveTextEl.textContent = store.isTimeOffType(type)
+      ? `Full day off, taken from your overtime balance. Counts as ${dayStr}.`
+      : 'Full day off — counts as 00:00 overtime.';
   }
 }
 
@@ -297,14 +316,11 @@ export function openSheet(dateStr) {
   const sheet = $('sheet-editor');
   if (!sheet) return;
 
-  const today = getTodayIso();
-  sheetDate = (!dateStr || dateStr > today) ? getYesterdayIso() : dateStr;
+  sheetDate = dateStr || getYesterdayIso();
 
+  // Future dates are allowed: they become planned days.
   const dateInput = $('input-sheet-date');
-  if (dateInput) {
-    dateInput.value = sheetDate;
-    dateInput.max = today;
-  }
+  if (dateInput) dateInput.value = sheetDate;
   loadSheetDate(sheetDate);
 
   if (typeof sheet.showModal === 'function' && !sheet.open) sheet.showModal();
@@ -320,8 +336,7 @@ function loadSheetDate(dateStr) {
   const display = $('sheet-date-display');
   if (display) display.textContent = formatGermanDate(sheetDate, true);
 
-  const title = $('sheet-title');
-  if (title) title.textContent = existing ? 'Edit day' : 'New day';
+  renderSheetPlannedState(existing);
 
   fields.sheetStart?.set(existing?.startTime || store.settings.defaultStartTime || '08:30');
   fields.sheetEnd?.set(existing?.endTime || store.settings.defaultEndTime || '17:00');
@@ -345,19 +360,61 @@ function loadSheetDate(dateStr) {
 }
 
 export function updateSheetPreview() {
+  const start = fields.sheetStart?.get() || '00:00';
+  const end = fields.sheetEnd?.get() || '00:00';
+  const brk = fields.sheetBreak?.get() || '00:00';
   renderPreview({
     date: sheetDate,
     type: sheetType,
     halfDay: sheetHalfDay,
-    start: fields.sheetStart?.get() || '00:00',
-    end: fields.sheetEnd?.get() || '00:00',
-    brk: fields.sheetBreak?.get() || '00:00',
+    start,
+    end,
+    brk,
     netEl: $('sheet-net-time'),
     overtimeEl: $('sheet-overtime'),
     overnightEl: $('sheet-overnight'),
     hintEl: $('sheet-nonworking-hint'),
-    halfDayHintEl: $('sheet-halfday-hint')
+    halfDayHintEl: $('sheet-halfday-hint'),
+    leaveBadgeEl: $('sheet-leave-badge'),
+    leaveTextEl: $('sheet-leave-text')
   });
+
+  // A planned day shows what the balance will be once every plan has happened.
+  const planned = !!sheetDate && sheetDate > getTodayIso();
+  const projection = $('sheet-projection');
+  if (projection) projection.hidden = !planned;
+  if (planned) {
+    const draft = { date: sheetDate, type: sheetType, halfDay: sheetHalfDay, startTime: start, endTime: end, breakTime: brk };
+    const mins = store.projectedWithDraft(draft);
+    const valueEl = $('sheet-projection-value');
+    if (valueEl) {
+      valueEl.textContent = store.minutesToTime(mins, true);
+      valueEl.className = `overtime-value ${mins >= 0 ? 'positive' : 'negative'}`;
+    }
+  }
+}
+
+function daysFromToday(dateStr) {
+  const [y, m, d] = String(dateStr).split('-').map((n) => parseInt(n, 10));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((new Date(y, m - 1, d) - today) / 86400000);
+}
+
+function renderSheetPlannedState(existing) {
+  const planned = !!sheetDate && sheetDate > getTodayIso();
+  const chip = $('sheet-planned-chip');
+  if (chip) {
+    chip.hidden = !planned;
+    if (planned) {
+      const days = daysFromToday(sheetDate);
+      chip.textContent = days === 1 ? 'Tomorrow · planned' : `In ${days} days · planned`;
+    }
+  }
+  const title = $('sheet-title');
+  if (title) title.textContent = existing ? (planned ? 'Edit plan' : 'Edit day') : (planned ? 'Plan a day' : 'New day');
+  const saveBtn = $('btn-sheet-save');
+  if (saveBtn) saveBtn.textContent = planned ? 'Save plan' : 'Save';
 }
 
 // The sheet has no status text: the Save button is the only state indicator.
@@ -382,8 +439,7 @@ function saveSheetNow() {
 
   const deleteBtn = $('btn-sheet-delete');
   if (deleteBtn) deleteBtn.hidden = false;
-  const title = $('sheet-title');
-  if (title) title.textContent = 'Edit day';
+  renderSheetPlannedState(sheetEntry());
 
   setSheetDirty(false);
   syncReminder();
@@ -518,11 +574,6 @@ export function setupTrackerEvents() {
     if (sheetDirty && !window.confirm('Discard unsaved changes?')) {
       sheetDateInput.value = sheetDate;
       return;
-    }
-    const today = getTodayIso();
-    if (sheetDateInput.value > today) {
-      sheetDateInput.value = today;
-      toast('Future days can\'t be logged');
     }
     loadSheetDate(sheetDateInput.value || getYesterdayIso());
   });
@@ -661,7 +712,7 @@ function updateReminderHint(scheduledAt, scheduleFailed = false) {
     return;
   }
   if (store.isFullLeave(entry)) {
-    const label = entry.type === 'holiday' ? 'a holiday' : 'a sick day';
+    const label = { holiday: 'a holiday', sick: 'a sick day', timeoff: 'time off' }[entry.type] || 'a day off';
     hint.textContent = `Today is marked as ${label} — no reminder scheduled.`;
     return;
   }
@@ -707,6 +758,20 @@ export function renderOverhours() {
   }
   if (initialEl) initialEl.textContent = `Carryover: ${balance.initialTime}`;
   if (loggedEl) loggedEl.textContent = `Logged: ${balance.loggedTime}`;
+
+  const projection = $('overhours-projection');
+  if (projection) {
+    projection.hidden = balance.plannedCount === 0;
+    const label = $('overhours-projection-label');
+    if (label) label.textContent = `After ${balance.plannedCount} planned ${balance.plannedCount === 1 ? 'day' : 'days'}`;
+    const delta = $('overhours-projection-delta');
+    if (delta) delta.textContent = `(${balance.plannedTime})`;
+    const value = $('overhours-projection-value');
+    if (value) {
+      value.textContent = balance.projectedTime;
+      value.className = `projection-value ${balance.projectedMins >= 0 ? 'positive' : 'negative'}`;
+    }
+  }
 }
 
 function initDashboardCarryover() {
@@ -729,7 +794,20 @@ export function renderShiftFeed() {
   const feed = $('entries-feed');
   if (!feed) return;
   feed.textContent = '';
-  const entries = store.entries;
+  const today = getTodayIso();
+  const entries = store.entries.filter((e) => !store.isPlanned(e, today));
+  // Nearest plan first.
+  const planned = store.entries.filter((e) => store.isPlanned(e, today)).reverse();
+
+  const upcoming = $('upcoming-section');
+  const upcomingFeed = $('upcoming-feed');
+  if (upcoming) upcoming.hidden = planned.length === 0;
+  if (upcomingFeed) {
+    upcomingFeed.textContent = '';
+    planned.forEach((entry) => upcomingFeed.appendChild(createShiftRow(entry, { planned: true })));
+  }
+  const plannedChip = $('planned-chip');
+  if (plannedChip) plannedChip.textContent = `${planned.length} planned`;
 
   const countChip = $('entry-count-chip');
   if (countChip) {
@@ -750,8 +828,13 @@ export function renderShiftFeed() {
 }
 
 // The pending count is the point of this screen: what still has to go into Excel.
+function pendingEntries() {
+  const today = getTodayIso();
+  return store.entries.filter((e) => !e.transferred && !store.isPlanned(e, today));
+}
+
 function updatePendingSummary() {
-  const pendingCount = store.entries.filter((e) => !e.transferred).length;
+  const pendingCount = pendingEntries().length;
   const chip = $('pending-chip');
   if (chip) {
     chip.hidden = pendingCount === 0;
@@ -761,9 +844,9 @@ function updatePendingSummary() {
   if (markAll) markAll.hidden = pendingCount === 0;
 }
 
-function createShiftRow(entry) {
+function createShiftRow(entry, { planned = false } = {}) {
   const row = document.createElement('div');
-  row.className = `entry-item ${entry.transferred ? 'transferred' : 'pending'}`;
+  row.className = `entry-item ${planned ? 'planned' : (entry.transferred ? 'transferred' : 'pending')}`;
   row.dataset.date = entry.date;
   row.dataset.id = entry.id;
 
@@ -774,6 +857,15 @@ function createShiftRow(entry) {
   const overtimeMins = store.calcDayOvertimeMinutes(entry, store.settings.dailyTargetTime);
   const overtimeStr = store.minutesToTime(overtimeMins, true);
   const isPos = overtimeMins >= 0;
+
+  // A planned day hasn't happened, so it can't be in the spreadsheet yet.
+  if (planned) {
+    const cal = document.createElement('span');
+    cal.className = 'entry-cal';
+    cal.setAttribute('aria-hidden', 'true');
+    cal.textContent = '🗓️';
+    row.appendChild(cal);
+  }
 
   // Round checkbox: filled once the shift is in the spreadsheet.
   const check = document.createElement('button');
@@ -791,7 +883,7 @@ function createShiftRow(entry) {
     pill.hidden = updated.transferred;
     updatePendingSummary();
   };
-  row.appendChild(check);
+  if (!planned) row.appendChild(check);
 
   // Main tappable area opens the editor sheet for this day.
   const open = document.createElement('button');
@@ -818,9 +910,9 @@ function createShiftRow(entry) {
   }
 
   const pill = document.createElement('span');
-  pill.className = 'pending-pill';
-  pill.textContent = 'Pending';
-  pill.hidden = !!entry.transferred;
+  pill.className = planned ? 'planned-pill' : 'pending-pill';
+  pill.textContent = planned ? 'Planned' : 'Pending';
+  pill.hidden = !planned && !!entry.transferred;
   headerRow.appendChild(pill);
 
   const timesRow = document.createElement('div');
@@ -846,7 +938,8 @@ function createShiftRow(entry) {
   side.className = 'entry-side';
   const netBadge = document.createElement('div');
   netBadge.className = 'entry-net-badge';
-  const badgeClass = fullLeave ? 'badge' : `badge ${isPos ? 'positive' : 'negative'}`;
+  const neutral = fullLeave && overtimeMins === 0;
+  const badgeClass = neutral ? 'badge' : `badge ${isPos ? 'positive' : 'negative'}`;
   netBadge.innerHTML = `
     <span class="entry-net-time">${netTime}</span>
     <span class="${badgeClass}">${overtimeStr}</span>
@@ -860,7 +953,7 @@ function createShiftRow(entry) {
 
 export function setupDashboardEvents() {
   $('btn-mark-all')?.addEventListener('click', () => {
-    const pendingIds = store.entries.filter((e) => !e.transferred).map((e) => e.id);
+    const pendingIds = pendingEntries().map((e) => e.id);
     if (!pendingIds.length) return;
     pendingIds.forEach((id) => store.setTransferred(id, true));
     renderShiftFeed();

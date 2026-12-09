@@ -19,14 +19,23 @@ export const DEFAULT_SETTINGS = {
   reminderLeadMinutes: 15
 };
 
-export const ENTRY_TYPES = ['work', 'holiday', 'sick'];
+export const ENTRY_TYPES = ['work', 'holiday', 'sick', 'timeoff'];
 
 export function normalizeEntryType(type) {
-  return type === 'holiday' || type === 'sick' ? type : 'work';
+  return type === 'holiday' || type === 'sick' || type === 'timeoff' ? type : 'work';
 }
 
+/**
+ * Leave types offer Full day / Half day, and a full day has no times.
+ * Holiday and sick are neutral; time off is paid from the overtime balance.
+ */
 export function isLeaveType(type) {
-  return type === 'holiday' || type === 'sick';
+  return type === 'holiday' || type === 'sick' || type === 'timeoff';
+}
+
+/** True for time off taken from the overtime balance (Zeitausgleich). */
+export function isTimeOffType(type) {
+  return type === 'timeoff';
 }
 
 export function isFullLeave(entry) {
@@ -163,14 +172,16 @@ export function isWorkingDay(dateStr) {
 }
 
 /**
- * Target minutes for one day: the daily target on working days (halved for
- * half-day holiday/sick), 0 for full-day holiday/sick or non-working days.
+ * Target minutes for one day: the daily target on working days, 0 on non-working days.
+ * Holiday/sick: 0 for a full day, half the target for a half day.
+ * Time off keeps the full target, so the hours not worked come out of the balance.
  */
 export function dayTargetMinutes(dateStr, dailyTargetTime = null, { type = 'work', halfDay = false } = {}) {
   if (!isWorkingDay(dateStr)) return 0;
   const entryType = normalizeEntryType(type);
-  if (isLeaveType(entryType) && !halfDay) return 0;
   const base = timeToMinutes(dailyTargetTime || settings.dailyTargetTime || '08:00');
+  if (isTimeOffType(entryType)) return base;
+  if (isLeaveType(entryType) && !halfDay) return 0;
   return isLeaveType(entryType) && halfDay ? Math.round(base / 2) : base;
 }
 
@@ -178,36 +189,74 @@ export function dayTargetMinutes(dateStr, dailyTargetTime = null, { type = 'work
  * Calculates daily overtime minutes relative to that day's target.
  * Full-day holiday and sick days are neutral (0 overtime impact).
  * Half-day holiday and sick days compare worked hours against half the daily target.
+ * Full-day time off counts as minus the target; half-day time off compares worked
+ * hours against the full target.
  */
 export function calcDayOvertimeMinutes(entry, dailyTargetTime = null) {
-  if (!entry || isFullLeave(entry)) return 0;
+  if (!entry) return 0;
+  const fullLeave = isFullLeave(entry);
+  if (fullLeave && !isTimeOffType(entry.type)) return 0;
   const target = dayTargetMinutes(entry.date, dailyTargetTime, entry);
-  const net = calcNetMinutes(entry.startTime, entry.endTime, entry.breakTime);
+  const net = fullLeave ? 0 : calcNetMinutes(entry.startTime, entry.endTime, entry.breakTime);
   return net - target;
 }
 
 /**
- * Calculates overall overtime balance: initial overtime carryover + sum of daily overtime.
+ * A planned entry lies after today. It is shown under Upcoming, kept out of the
+ * balance and the spreadsheet queue, and becomes a normal entry when its day arrives.
+ */
+export function isPlanned(entry, today = localIso()) {
+  return !!entry && (entry.date || '') > today;
+}
+
+/**
+ * Calculates overall overtime balance: initial overtime carryover + sum of daily overtime
+ * up to and including today. Planned (future) entries only feed the projected balance.
  * Untracked days are completely ignored (not in entries, so 0 penalty).
  */
-export function calcTotalOvertime() {
+export function calcTotalOvertime(today = localIso()) {
   const initialMins = timeToMinutes(settings.initialOvertime || '+00:00');
-  const loggedOvertimeMins = entries.reduce((sum, entry) => {
-    return sum + calcDayOvertimeMinutes(entry, settings.dailyTargetTime);
-  }, 0);
+  let loggedOvertimeMins = 0;
+  let plannedMins = 0;
+  let plannedCount = 0;
+  entries.forEach((entry) => {
+    const mins = calcDayOvertimeMinutes(entry, settings.dailyTargetTime);
+    if (isPlanned(entry, today)) {
+      plannedMins += mins;
+      plannedCount += 1;
+    } else {
+      loggedOvertimeMins += mins;
+    }
+  });
   const totalMins = initialMins + loggedOvertimeMins;
+  const projectedMins = totalMins + plannedMins;
 
   return {
     totalMins,
     totalTime: minutesToTime(totalMins, true),
     initialTime: minutesToTime(initialMins, true),
-    loggedTime: minutesToTime(loggedOvertimeMins, true)
+    loggedTime: minutesToTime(loggedOvertimeMins, true),
+    plannedCount,
+    plannedMins,
+    plannedTime: minutesToTime(plannedMins, true),
+    projectedMins,
+    projectedTime: minutesToTime(projectedMins, true)
   };
 }
 
 /**
+ * Projected balance if the entry for `date` were replaced by `draft` (unsaved editor state).
+ */
+export function projectedWithDraft(draft) {
+  const current = calcTotalOvertime();
+  const existing = findEntryByDate(draft.date);
+  const existingMins = existing ? calcDayOvertimeMinutes(existing, settings.dailyTargetTime) : 0;
+  return current.projectedMins - existingMins + calcDayOvertimeMinutes(draft, settings.dailyTargetTime);
+}
+
+/**
  * Epoch milliseconds at which to remind, `leadMinutes` before an entry's end time.
- * Returns null when the entry is a full-day holiday/sick day or has no usable end time.
+ * Returns null when the entry is a full-day holiday/sick/time-off day or has no usable end time.
  * Overnight shifts end the next day.
  */
 export function reminderTimestamp(entry, leadMinutes = 15) {

@@ -22,10 +22,11 @@
         <span id="today-status-chip" class="badge">Not logged</span>
       </div>
 
-      <div id="today-type-segmented" class="segmented" role="radiogroup" aria-label="Day type">
+      <div id="today-type-segmented" class="segmented segmented-4" role="radiogroup" aria-label="Day type">
         <button type="button" class="segment active" data-type="work" role="radio" aria-checked="true">Work</button>
         <button type="button" class="segment" data-type="holiday" role="radio" aria-checked="false">Holiday</button>
         <button type="button" class="segment" data-type="sick" role="radio" aria-checked="false">Sick</button>
+        <button type="button" class="segment" data-type="timeoff" role="radio" aria-checked="false">Time off</button>
       </div>
 
       <div id="today-portion-segmented" class="segmented segmented-2" role="radiogroup" aria-label="Leave duration" hidden>
@@ -87,9 +88,9 @@
       <div id="today-leave-box" class="net-preview-box leave-box" hidden>
         <div class="row-between">
           <span id="today-leave-label" class="leave-title">Holiday</span>
-          <span class="badge">+00:00</span>
+          <span id="today-leave-badge" class="badge">+00:00</span>
         </div>
-        <p class="muted-small">Full day off — counts as 00:00 overtime.</p>
+        <p id="today-leave-text" class="muted-small">Full day off — counts as 00:00 overtime.</p>
       </div>
 
     </div>
@@ -122,6 +123,10 @@
         <span class="muted">·</span>
         <span id="overhours-logged-label" class="muted">Logged: +00:00</span>
       </div>
+      <div id="overhours-projection" class="projection" hidden>
+        <span class="muted"><span id="overhours-projection-label">After 1 planned day</span> <span id="overhours-projection-delta" class="muted-small">(−08:00)</span></span>
+        <span id="overhours-projection-value" class="projection-value positive">+00:00</span>
+      </div>
 
       <div class="form-group carryover-group">
         <label for="dashboard-carryover" class="field-label">Current Carryover Overhours Balance</label>
@@ -132,6 +137,16 @@
 
     <!-- 2. Recent Shifts & Spreadsheet Transfer Feed -->
     <div class="card">
+      <div id="upcoming-section" class="upcoming-section" hidden>
+        <div class="row-between">
+          <h2>Upcoming</h2>
+          <span id="planned-chip" class="chip">0 planned</span>
+        </div>
+        <div id="upcoming-feed" class="entries-feed">
+          <!-- Planned (future) entries, rendered by ui.js -->
+        </div>
+      </div>
+
       <div class="row-between">
         <h2>Logged Shifts</h2>
         <span id="pending-chip" class="chip chip-pending" hidden>0 pending</span>
@@ -289,15 +304,19 @@
       <div class="form-group">
         <div class="row-between">
           <label for="input-sheet-date" class="field-label">Date</label>
-          <span id="sheet-date-display" class="muted-small"></span>
+          <span class="date-meta">
+            <span id="sheet-planned-chip" class="future-chip" hidden>planned</span>
+            <span id="sheet-date-display" class="muted-small"></span>
+          </span>
         </div>
         <input type="date" id="input-sheet-date" class="field date-field">
       </div>
 
-      <div id="sheet-type-segmented" class="segmented" role="radiogroup" aria-label="Day type">
+      <div id="sheet-type-segmented" class="segmented segmented-4" role="radiogroup" aria-label="Day type">
         <button type="button" class="segment active" data-type="work" role="radio" aria-checked="true">Work</button>
         <button type="button" class="segment" data-type="holiday" role="radio" aria-checked="false">Holiday</button>
         <button type="button" class="segment" data-type="sick" role="radio" aria-checked="false">Sick</button>
+        <button type="button" class="segment" data-type="timeoff" role="radio" aria-checked="false">Time off</button>
       </div>
 
       <div id="sheet-portion-segmented" class="segmented segmented-2" role="radiogroup" aria-label="Leave duration" hidden>
@@ -356,9 +375,14 @@
       <div id="sheet-leave-box" class="net-preview-box leave-box" hidden>
         <div class="row-between">
           <span id="sheet-leave-label" class="leave-title">Holiday</span>
-          <span class="badge">+00:00</span>
+          <span id="sheet-leave-badge" class="badge">+00:00</span>
         </div>
-        <p class="muted-small">Full day off — counts as 00:00 overtime.</p>
+        <p id="sheet-leave-text" class="muted-small">Full day off — counts as 00:00 overtime.</p>
+      </div>
+
+      <div id="sheet-projection" class="row-between projection-line" hidden>
+        <span class="muted-small">Balance afterwards</span>
+        <span id="sheet-projection-value" class="overtime-value positive">+00:00</span>
       </div>
 
       <div class="row">

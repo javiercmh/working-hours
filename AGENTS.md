@@ -9,12 +9,14 @@ This document describes the **Working Hours** application — its features, user
 ## 1. App Description & Purpose
 
 **Working Hours** (stylized as **Hours**) is an offline-first, mobile-optimized working hours, break, and overhours tracking application designed for fast daily timekeeping:
-- **Today Tracker**: Dedicated interface to log today's working hours with 24h ±15 min time steppers for start, end, and break — plus a Work / Holiday / Sick selector (with Full day / Half day option for leave).
+- **Today Tracker**: Dedicated interface to log today's working hours with 24h ±15 min time steppers for start, end, and break — plus a Work / Holiday / Sick / Time off selector (with Full day / Half day option for leave).
 - **Holiday & Sick Days**: Days can be marked as `holiday` or `sick` (full day or half day) in both the Today card and Shift Editor Sheet. Full-day leave hides the time steppers, counts as `+00:00` overtime, and skips the end-of-day reminder. Half-day leave keeps the time steppers visible and halves that day's working target (e.g. `08:00` → `04:00`).
+- **Time Off (Zeitausgleich)**: The `timeoff` type spends overtime. It shares the leave UI (Full day / Half day, no times on a full day, no reminder), but keeps the **full** daily target: a full day counts as minus the target (`-08:00`; `00:00` on a non-working day), and a half day compares the hours actually worked against the full target.
+- **Planned Days**: Any entry dated after today is *planned* — derived from `date > today`, never stored as a flag. Planned entries are left out of the total balance, the `Logged` figure, the day count, the pending counter and `Mark all transferred`; the Dashboard lists them under **Upcoming** (nearest first, no transfer checkbox) and shows the projected balance after them. When its date arrives, an entry becomes an ordinary pending row on its own. The editor sheet titles a future date `Plan a day` and shows the balance after saving it.
 - **Autosave (today only)**: The Today card has no Save button — every committed change is written to disk immediately (debounced 250 ms, flushed on blur, tab switch, and app backgrounding), and the header chip reports the state as `✓` (saved), `•` (write pending), or `Not logged`. No timestamps, no status line. An entry is only created after a real user interaction, never on load.
 - **Manual Save for Any Other Day**: The Shift Editor Sheet never autosaves, not even when it shows today. Edits live in the sheet until **Save**, which writes and closes; the button is ghost-styled while nothing has changed and turns primary once it does. Closing with unsaved edits (`✕ Close`, backdrop, Esc, Android back) asks `Discard unsaved changes?` first. Merely opening the sheet writes nothing.
-- **Shift Editor Sheet**: A single bottom sheet (`<dialog id="sheet-editor">`) edits any day — opened from `Log another day` or by tapping a Dashboard row. It carries the date picker (`max = today`), the steppers, the net preview, and per-entry delete with Undo.
-- **Dashboard & Spreadsheet Transfer**: Central dashboard displaying total overhours balance, an editable carryover overhours field, and a shift feed where **pending** (not yet in Excel) rows are the visually salient ones and transferred rows recede. Includes a pending counter and `Mark all transferred` with Undo.
+- **Shift Editor Sheet**: A single bottom sheet (`<dialog id="sheet-editor">`) edits any day — opened from `Log another day` or by tapping a Dashboard row. It carries the date picker (future dates allowed; they become planned days), the steppers, the net preview, and per-entry delete with Undo.
+- **Dashboard & Spreadsheet Transfer**: Central dashboard displaying total overhours balance, an editable carryover overhours field, and a shift feed where **pending** (not yet in Excel) rows are the visually salient ones and transferred rows recede. Includes a pending counter and `Mark all transferred` with Undo. Planned days sit above it under **Upcoming**.
 - **End-of-Day Reminder**: A notification a configurable number of minutes before today's end time (default 15, in 5 min steps). Only scheduled when today is actually logged and both notification permission and exact-alarm access are available. The reminder card offers separate controls for each permission. Android reminders use the host's exact `AlarmManager` scheduler and fail visibly when exact access is missing; browser previews can only use an in-page timer while open.
 - **Theme**: Auto / Light / Dark in Settings (`Auto` follows the system via `prefers-color-scheme`), plus the accent color swatches.
 - **Untracked Days Policy**: Overtime calculations strictly evaluate only explicitly logged shifts plus initial carryover balance. Missing or untracked days are completely ignored (never penalized as -8h) — including non-working days, which only ever count when a shift is actually logged on them.
@@ -69,11 +71,12 @@ The output visualization strictly tracks and displays these exact core fields in
 ```
 
 - **`date`**: ISO date string (`YYYY-MM-DD`).
-- **`type`**: `"work"` (default), `"holiday"`, or `"sick"`.
-- **`halfDay`**: Optional boolean (`true` only on half-day `"holiday"` / `"sick"` entries; omitted otherwise). Halves the day's target while still recording worked hours.
-- **`startTime`**: Shift start time in `HH:MM` (24h format), or `""` for full-day holiday/sick entries.
-- **`endTime`**: Shift end time in `HH:MM` (24h format), or `""` for full-day holiday/sick entries.
-- **`breakTime`**: Total break duration in `HH:MM` (e.g. `00:30` for 30 minutes), or `""` for full-day holiday/sick entries.
+- **`date`** may lie in the future: such an entry is a planned day (see §1).
+- **`type`**: `"work"` (default), `"holiday"`, `"sick"`, or `"timeoff"` (time off taken from the overtime balance).
+- **`halfDay`**: Optional boolean (`true` only on half-day `"holiday"` / `"sick"` / `"timeoff"` entries; omitted otherwise). For holiday/sick it halves the day's target; for time off the target stays full. Worked hours are recorded either way.
+- **`startTime`**: Shift start time in `HH:MM` (24h format), or `""` for full-day holiday/sick/time-off entries.
+- **`endTime`**: Shift end time in `HH:MM` (24h format), or `""` for full-day holiday/sick/time-off entries.
+- **`breakTime`**: Total break duration in `HH:MM` (e.g. `00:30` for 30 minutes), or `""` for full-day holiday/sick/time-off entries.
 - **`transferred`**: Boolean flag indicating whether the entry has been manually transferred into an external spreadsheet.
 
 ### 3.2. Settings Schema (`data/settings.json`)
