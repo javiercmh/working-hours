@@ -1,7 +1,7 @@
 {
   "name": "Working Hours",
   "short_name": "Hours",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "templateVersion": 3,
   "description": "Daily working hours, breaks, and overhours balance tracker",
   "author": "Javier Melo",
