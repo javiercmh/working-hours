@@ -9,16 +9,17 @@ This document describes the **Working Hours** application — its features, user
 ## 1. App Description & Purpose
 
 **Working Hours** (stylized as **Hours**) is an offline-first, mobile-optimized working hours, break, and overhours tracking application designed for fast daily timekeeping:
-- **Today Tracker**: Dedicated interface to log today's working hours with 24h ±15 min time steppers for start, end, and break — plus a Work / Holiday / Sick / Time off selector (with Full day / Half day option for leave).
-- **Holiday & Sick Days**: Days can be marked as `holiday` or `sick` (full day or half day) in both the Today card and Shift Editor Sheet. Full-day leave hides the time steppers, counts as `+00:00` overtime, and skips the end-of-day reminder. Half-day leave keeps the time steppers visible and halves that day's working target (e.g. `08:00` → `04:00`).
+- **Today Tracker**: Dedicated interface to log today's working hours with 24h ±15 min time steppers for start, end, and break — plus a Work / Holiday / Sick / Time off selector (with Full day / Half day for holiday and time off).
+- **Holiday & Sick Days**: Days can be marked as `holiday` (full or half day) or `sick` (whole days only — going home sick during the day is a full sick day) in both the Today card and Shift Editor Sheet. Full-day leave hides the time steppers, counts as `+00:00` overtime, and skips the end-of-day reminder. A half-day holiday keeps the time steppers visible and halves that day's working target (e.g. `08:00` → `04:00`).
 - **Time Off (Zeitausgleich)**: The `timeoff` type spends overtime. It shares the leave UI (Full day / Half day, no times on a full day, no reminder), but keeps the **full** daily target: a full day counts as minus the target (`-08:00`; `00:00` on a non-working day), and a half day compares the hours actually worked against the full target.
+- **Day Split Bar**: Holiday and time-off days replace the net/overtime rows with a bar of the day's target, split into worked time, what covers the rest (holiday or overtime), and any shortfall or extra; the header shows the day's effect on the balance. On a half day the steppers read `Working from` / `Working until`, because they hold the part you work. Sick and work days keep the net/overtime rows.
 - **Planned Days**: Any entry dated after today is *planned* — derived from `date > today`, never stored as a flag. Planned entries are left out of the total balance, the `Logged` figure, the day count, the pending counter and `Mark all transferred`; the Dashboard lists them under **Upcoming** (nearest first, no transfer checkbox) and shows the projected balance after them. When its date arrives, an entry becomes an ordinary pending row on its own. The editor sheet titles a future date `Plan a day` and shows the balance after saving it.
 - **Autosave (today only)**: The Today card has no Save button — every committed change is written to disk immediately (debounced 250 ms, flushed on blur, tab switch, and app backgrounding), and the header chip reports the state as `✓` (saved), `•` (write pending), or `Not logged`. No timestamps, no status line. An entry is only created after a real user interaction, never on load.
 - **Manual Save for Any Other Day**: The Shift Editor Sheet never autosaves, not even when it shows today. Edits live in the sheet until **Save**, which writes and closes; the button is ghost-styled while nothing has changed and turns primary once it does. Closing with unsaved edits (`✕ Close`, backdrop, Esc, Android back) asks `Discard unsaved changes?` first. Merely opening the sheet writes nothing.
-- **Shift Editor Sheet**: A single bottom sheet (`<dialog id="sheet-editor">`) edits any day — opened from `Log another day` or by tapping a Dashboard row. It carries the date picker (future dates allowed; they become planned days), the steppers, the net preview, and per-entry delete with Undo.
+- **Shift Editor Sheet**: A single bottom sheet (`<dialog id="sheet-editor">`) edits any day — opened from `Log another day` or by tapping a Dashboard row. It carries the date picker (shown in the chosen date format whatever the device language; future dates allowed, they become planned days), the steppers, the net preview, and per-entry delete with Undo.
 - **Dashboard & Spreadsheet Transfer**: Central dashboard displaying total overhours balance, an editable carryover overhours field, and a shift feed where **pending** (not yet in Excel) rows are the visually salient ones and transferred rows recede. Includes a pending counter and `Mark all transferred` with Undo. Planned days sit above it under **Upcoming**.
 - **End-of-Day Reminder**: A notification a configurable number of minutes before today's end time (default 15, in 5 min steps). Only scheduled when today is actually logged and both notification permission and exact-alarm access are available. The reminder card offers separate controls for each permission. Android reminders use the host's exact `AlarmManager` scheduler and fail visibly when exact access is missing; browser previews can only use an in-page timer while open.
-- **Theme**: Auto / Light / Dark in Settings (`Auto` follows the system via `prefers-color-scheme`), plus the accent color swatches.
+- **Theme**: Auto / Light / Dark in Settings (`Auto` follows the system via `prefers-color-scheme`), the date format (German, British, US or ISO), plus the accent color swatches.
 - **Untracked Days Policy**: Overtime calculations strictly evaluate only explicitly logged shifts plus initial carryover balance. Missing or untracked days are completely ignored (never penalized as -8h) — including non-working days, which only ever count when a shift is actually logged on them.
 - **Working Days**: Settings defines which weekdays are working days (default Mon–Fri). Days that are off have a daily target of `00:00`, so every logged minute on them counts as overtime. The day is decided by the entry's own `date`, so an overnight shift follows the rule of the day it started on.
 - **Streamlined Settings**: Configurable daily target and default times (all as steppers), appearance, and a confirmation-protected "Delete All Entries" button.
@@ -73,7 +74,7 @@ The output visualization strictly tracks and displays these exact core fields in
 - **`date`**: ISO date string (`YYYY-MM-DD`).
 - **`date`** may lie in the future: such an entry is a planned day (see §1).
 - **`type`**: `"work"` (default), `"holiday"`, `"sick"`, or `"timeoff"` (time off taken from the overtime balance).
-- **`halfDay`**: Optional boolean (`true` only on half-day `"holiday"` / `"sick"` / `"timeoff"` entries; omitted otherwise). For holiday/sick it halves the day's target; for time off the target stays full. Worked hours are recorded either way.
+- **`halfDay`**: Optional boolean (`true` only on half-day `"holiday"` / `"timeoff"` entries; omitted otherwise, and dropped from `"sick"` entries on load). For a holiday it halves the day's target; for time off the target stays full. Worked hours are recorded either way.
 - **`startTime`**: Shift start time in `HH:MM` (24h format), or `""` for full-day holiday/sick/time-off entries.
 - **`endTime`**: Shift end time in `HH:MM` (24h format), or `""` for full-day holiday/sick/time-off entries.
 - **`breakTime`**: Total break duration in `HH:MM` (e.g. `00:30` for 30 minutes), or `""` for full-day holiday/sick/time-off entries.
@@ -90,6 +91,7 @@ The output visualization strictly tracks and displays these exact core fields in
   "initialOvertime": "+00:00",
   "themeAccent": "#3b82f6",
   "theme": "auto",
+  "dateFormat": "de",
   "reminderEnabled": true,
   "reminderLeadMinutes": 15
 }
@@ -99,6 +101,7 @@ The output visualization strictly tracks and displays these exact core fields in
 - **`dailyTargetTime`**: Target daily working duration in `HH:MM` (default: `"08:00"`).
 - **`workingDays`**: Weekday indices counted as working days, matching `Date.getDay()` (`0` = Sunday … `6` = Saturday; default `[1, 2, 3, 4, 5]` = Mon–Fri). Any day not listed has a target of `00:00`. An empty array is valid and makes every logged hour overtime.
 - **`reminderLeadMinutes`**: Whole minutes before the end time to notify (number, not `HH:MM`). The Settings stepper edits it as `HH:MM` and converts on commit.
+- **`dateFormat`**: How every date is shown: `"de"` (`Di, 29.12.2026`, default), `"en-GB"` (`Tue, 29/12/2026`), `"en-US"` (`Tue, 12/29/2026`) or `"iso"` (`Tue, 2026-12-29`). German keeps German weekdays; the others use English. Unknown values fall back to `"de"`.
 - **`theme`**: `"auto"` (follow system), `"light"`, or `"dark"`. Applied as `data-theme` on `<html>`; `"auto"` removes the attribute so the CSS `prefers-color-scheme` block decides.
 
 ---
@@ -107,14 +110,15 @@ The output visualization strictly tracks and displays these exact core fields in
 
 1. **Keep Core Fields in `HH:MM`**: Always maintain `startTime`, `endTime`, `breakTime`, and `dailyTargetTime` in standard `HH:MM` strings.
 2. **Never Use `toISOString()` for Dates**: It converts to UTC, so after midnight in UTC+X the app would log the previous day. Use `store.localIso()`.
-3. **Use `attachTimeField()` for Any Time Input**: Do not reintroduce `<input type="time">` — its 12h/24h rendering is decided by the device locale and it offers no 15 min stepping.
+3. **Use `attachTimeField()` for Any Time Input**: Do not reintroduce `<input type="time">` — its 12h/24h rendering is decided by the device locale and it offers no 15 min stepping. Dates follow the same rule: show them with `ui.formatDate()`, which follows the **Date format** setting; a native `<input type="date">` may only sit invisibly over that text to supply the picker, since it formats by device locale.
 4. **Autosave Today, Ask for Other Days**: Editors for *today* must call the `scheduleSave()` / `flushSave()` pair in `ui.js` rather than adding a Save button, and must not persist anything until the user actually interacts. Editors for any *other* day are manual: track a dirty flag, write only from an explicit Save, and confirm before discarding.
 5. **Reminders Are Rescheduled, Never Accumulated**: `ui.syncReminder()` cancels and re-arms the single `REMINDER_ID` alarm. Call it after anything that could move today's end time; never schedule a second alarm.
-6. **Keep Status Messages Short**: Toasts are confirmations (`Saved`, `Target updated`), not sentences — never echo the full date back to the user.
-7. **Isolate Logic in `store.js`**: DOM manipulation belongs in `ui.js`; math and JSON file reads/writes belong in `store.js`.
-8. **No External Dependencies**: Keep everything vanilla HTML5, modern CSS, and ES Modules (`type="module"`).
-9. **Update `manifest.json`**: Always add newly created files to the `"files"` array in `manifest.json`.
-10. **Bump the Version on Every User-Facing Change**: `manifest.json` `"version"` follows semantic versioning. Bump the **minor** for a new feature (`1.2.0` → `1.3.0`), the **patch** for a fix or polish with no new feature (`1.3.0` → `1.3.1`), and the **major** only for a change that breaks existing `data/*.json` files or removes a feature. Docs-only or tooling-only changes don't bump. Release as a separate commit after the change is pushed: only `manifest.json`, message `Release X.Y.Z`.
+6. **No `window.alert()` / `window.confirm()`**: Android's WebView titles them with the page's internal address. Ask with `ui.askConfirm(message, { confirmLabel })`, which returns a Promise<boolean>.
+7. **Keep Status Messages Short**: Toasts are confirmations (`Saved`, `Target updated`), not sentences — never echo the full date back to the user.
+8. **Isolate Logic in `store.js`**: DOM manipulation belongs in `ui.js`; math and JSON file reads/writes belong in `store.js`.
+9. **No External Dependencies**: Keep everything vanilla HTML5, modern CSS, and ES Modules (`type="module"`).
+10. **Update `manifest.json`**: Always add newly created files to the `"files"` array in `manifest.json`.
+11. **Bump the Version on Every User-Facing Change**: `manifest.json` `"version"` follows semantic versioning. Bump the **minor** for a new feature (`1.2.0` → `1.3.0`), the **patch** for a fix or polish with no new feature (`1.3.0` → `1.3.1`), and the **major** only for a change that breaks existing saved data (`data/*.json` files the app can no longer read as before). Removing or reworking a rarely used option is not a major change. Docs-only or tooling-only changes don't bump. Release as a separate commit after the change is pushed: only `manifest.json`, message `Release X.Y.Z`.
 
 ### Testing and user data
 

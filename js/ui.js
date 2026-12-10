@@ -34,7 +34,12 @@ export function getYesterdayIso() {
   return store.localIso(d);
 }
 
-export function formatGermanDate(dateStr, includeWeekday = true) {
+/**
+ * Formats "YYYY-MM-DD" in the chosen date format (Settings → Date format). Built by hand
+ * rather than with toLocaleDateString, whose output depends on the device's language.
+ * German keeps German weekdays (Di); the other formats use English ones (Tue).
+ */
+export function formatDate(dateStr, includeWeekday = true, format = store.settings.dateFormat) {
   if (!dateStr) return '';
   try {
     const parts = dateStr.split('-');
@@ -43,9 +48,15 @@ export function formatGermanDate(dateStr, includeWeekday = true) {
       const day = String(d.getDate()).padStart(2, '0');
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const year = d.getFullYear();
-      const formatted = `${day}.${month}.${year}`;
+      const fmt = store.normalizeDateFormat(format);
+      const formatted = {
+        de: `${day}.${month}.${year}`,
+        'en-GB': `${day}/${month}/${year}`,
+        'en-US': `${month}/${day}/${year}`,
+        iso: `${year}-${month}-${day}`
+      }[fmt];
       if (includeWeekday) {
-        const weekday = d.toLocaleDateString('de-DE', { weekday: 'short' });
+        const weekday = d.toLocaleDateString(fmt === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short' }).replace(/\.$/, '');
         return `${weekday}, ${formatted}`;
       }
       return formatted;
@@ -134,6 +145,50 @@ function setTodayStatus(state) {
   chip.setAttribute('aria-label', label);
 }
 
+// --- Confirm dialog ---
+
+let confirmPending = null;
+
+/**
+ * In-app replacement for window.confirm(): Android's WebView titles that dialog with the
+ * page's internal address. Resolves true on the confirm button, false on Cancel, Esc,
+ * Android back or a backdrop tap.
+ */
+export function askConfirm(message, { confirmLabel = 'Discard', danger = true } = {}) {
+  const dialog = $('confirm-dialog');
+  if (!dialog || typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(message));
+  if (confirmPending) return confirmPending;
+
+  $('confirm-message').textContent = message;
+  const ok = $('btn-confirm-ok');
+  ok.textContent = confirmLabel;
+  ok.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
+
+  confirmPending = new Promise((resolve) => {
+    const finish = (result) => {
+      ok.onclick = null;
+      $('btn-confirm-cancel').onclick = null;
+      dialog.oncancel = null;
+      dialog.onclick = null;
+      if (dialog.open) dialog.close();
+      confirmPending = null;
+      resolve(result);
+    };
+    ok.onclick = () => finish(true);
+    $('btn-confirm-cancel').onclick = () => finish(false);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      finish(false);
+    };
+    dialog.onclick = (e) => {
+      if (e.target === dialog) finish(false);
+    };
+  });
+  dialog.showModal();
+  $('btn-confirm-cancel').focus();
+  return confirmPending;
+}
+
 // --- Today's Shift Editor ---
 
 const DAY_TYPE_LABELS = {
@@ -145,8 +200,15 @@ const DAY_TYPE_LABELS = {
 
 const HALF_DAY_LABELS = {
   holiday: '½ Holiday',
-  sick: '½ Sick',
   timeoff: '½ Time off'
+};
+
+const SPLIT_LABELS = {
+  work: 'Work',
+  short: 'Short',
+  holiday: 'Holiday',
+  timeoff: 'Overtime',
+  extra: 'Extra'
 };
 
 function renderTypeControl({ typeId, portionId, workFieldsId, leaveBoxId, leaveLabelId, type, halfDay }) {
@@ -160,11 +222,11 @@ function renderTypeControl({ typeId, portionId, workFieldsId, leaveBoxId, leaveL
   }
 
   const leave = store.isLeaveType(type);
-  const fullLeave = leave && !halfDay;
+  const fullLeave = leave && !(store.supportsHalfDay(type) && halfDay);
 
   const portionContainer = $(portionId);
   if (portionContainer) {
-    portionContainer.hidden = !leave;
+    portionContainer.hidden = !store.supportsHalfDay(type);
     portionContainer.querySelectorAll('.segment').forEach((seg) => {
       const active = seg.dataset.portion === (halfDay ? 'half' : 'full');
       seg.classList.toggle('active', active);
@@ -196,7 +258,7 @@ let todayHalfDay = false;
 export function initTodayEditor() {
   const todayDate = getTodayIso();
   const dateChip = $('today-date-chip');
-  if (dateChip) dateChip.textContent = formatGermanDate(todayDate, true);
+  if (dateChip) dateChip.textContent = formatDate(todayDate, true);
 
   const existing = store.findEntryByDate(todayDate);
   todayType = store.normalizeEntryType(existing?.type);
@@ -234,13 +296,43 @@ export function updateTodayPreview() {
     overtimeEl: $('today-overtime'),
     overnightEl: $('today-overnight'),
     hintEl: $('today-nonworking-hint'),
-    halfDayHintEl: $('today-halfday-hint'),
+    prefix: 'today',
     leaveBadgeEl: $('today-leave-badge'),
     leaveTextEl: $('today-leave-text')
   });
 }
 
-function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, netEl, overtimeEl, overnightEl, hintEl, halfDayHintEl, leaveBadgeEl, leaveTextEl }) {
+// Draws the day-split bar into `${id}` / `${id}-label` / `${id}-value` / `${id}-bar`.
+function renderSplit(id, split) {
+  const box = $(id);
+  if (!box) return;
+  box.hidden = !split;
+  if (!split) return;
+
+  const label = $(`${id}-label`);
+  if (label) label.textContent = `Your ${store.minutesToTime(split.target)} day`;
+  const value = $(`${id}-value`);
+  if (value) {
+    value.textContent = store.minutesToTime(split.dayMins, true);
+    value.className = `overtime-value ${split.dayMins > 0 ? 'positive' : split.dayMins < 0 ? 'negative' : 'neutral'}`;
+  }
+  const bar = $(`${id}-bar`);
+  if (!bar) return;
+  bar.textContent = '';
+  split.parts.forEach(({ kind, mins }) => {
+    const seg = document.createElement('div');
+    seg.className = `split-seg split-${kind}`;
+    seg.style.flexGrow = String(mins);
+    const text = `${SPLIT_LABELS[kind]} ${store.minutesToTime(mins)}`;
+    seg.title = text;
+    const span = document.createElement('span');
+    span.textContent = text;
+    seg.appendChild(span);
+    bar.appendChild(seg);
+  });
+}
+
+function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, netEl, overtimeEl, overnightEl, hintEl, prefix, leaveBadgeEl, leaveTextEl }) {
   const netMins = store.calcNetMinutes(start, end, brk);
   const workingDay = store.isWorkingDay(date);
   const targetMins = store.dayTargetMinutes(date, store.settings.dailyTargetTime, { type, halfDay });
@@ -253,15 +345,25 @@ function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, 
   }
   if (overnightEl) overnightEl.hidden = !store.isOvernight(start, end);
   if (hintEl) hintEl.hidden = workingDay;
-  if (halfDayHintEl) {
-    const showHalf = workingDay && store.isLeaveType(type) && halfDay;
-    halfDayHintEl.hidden = !showHalf;
-    if (showHalf) {
-      halfDayHintEl.textContent = store.isTimeOffType(type)
-        ? `Half day off from overtime — worked hours count against the full ${store.minutesToTime(targetMins)} target.`
-        : `${type === 'holiday' ? 'Half-day holiday' : 'Half-day sick'} — daily target halved to ${store.minutesToTime(targetMins)}.`;
-    }
-  }
+
+  // Holiday and time off show the day as a bar instead of the net/overtime rows.
+  const entry = { date, type, halfDay, startTime: start, endTime: end, breakTime: brk };
+  const split = store.daySplit(entry, store.settings.dailyTargetTime);
+  const halfSplit = split && store.isHalfLeave(entry) ? split : null;
+  const fullSplit = split && store.isFullLeave(entry) ? split : null;
+  const netRows = $(`${prefix}-net-rows`);
+  if (netRows) netRows.hidden = !!halfSplit;
+  renderSplit(`${prefix}-split`, halfSplit);
+  renderSplit(`${prefix}-leave-split`, fullSplit);
+  const leaveHead = $(`${prefix}-leave-head`);
+  if (leaveHead) leaveHead.hidden = !!fullSplit;
+
+  // On a half day the times are the part you work, not the part you take off.
+  const halfLeave = store.isHalfLeave(entry);
+  const startLabel = $(`${prefix}-start-label`);
+  if (startLabel) startLabel.textContent = halfLeave ? 'Working from' : 'Start';
+  const endLabel = $(`${prefix}-end-label`);
+  if (endLabel) endLabel.textContent = halfLeave ? 'Working until' : 'End';
 
   // Full-day box: holiday/sick are neutral, time off costs the day's target.
   const dayMins = store.calcDayOvertimeMinutes({ date, type, halfDay }, store.settings.dailyTargetTime);
@@ -272,7 +374,7 @@ function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, 
   }
   if (leaveTextEl) {
     leaveTextEl.textContent = store.isTimeOffType(type)
-      ? `Full day off, taken from your overtime balance. Counts as ${dayStr}.`
+      ? (fullSplit ? 'Full day off, taken from your overtime.' : `Full day off, taken from your overtime balance. Counts as ${dayStr}.`)
       : 'Full day off — counts as 00:00 overtime.';
   }
 }
@@ -333,8 +435,8 @@ function loadSheetDate(dateStr) {
   sheetType = store.normalizeEntryType(existing?.type);
   sheetHalfDay = store.isHalfLeave(existing);
 
-  const display = $('sheet-date-display');
-  if (display) display.textContent = formatGermanDate(sheetDate, true);
+  const dateText = $('sheet-date-text');
+  if (dateText) dateText.textContent = formatDate(sheetDate, true);
 
   renderSheetPlannedState(existing);
 
@@ -374,7 +476,7 @@ export function updateSheetPreview() {
     overtimeEl: $('sheet-overtime'),
     overnightEl: $('sheet-overnight'),
     hintEl: $('sheet-nonworking-hint'),
-    halfDayHintEl: $('sheet-halfday-hint'),
+    prefix: 'sheet',
     leaveBadgeEl: $('sheet-leave-badge'),
     leaveTextEl: $('sheet-leave-text')
   });
@@ -453,8 +555,8 @@ function onSheetEdit() {
   setSheetDirty(true);
 }
 
-function closeSheet({ force = false } = {}) {
-  if (sheetDirty && !force && !window.confirm('Discard unsaved changes?')) return false;
+async function closeSheet({ force = false } = {}) {
+  if (sheetDirty && !force && !(await askConfirm('Discard unsaved changes?'))) return false;
 
   const sheet = $('sheet-editor');
   if (sheet) {
@@ -494,7 +596,7 @@ export function setupTrackerEvents() {
       const next = store.normalizeEntryType(seg.dataset.type);
       if (next === todayType) return;
       todayType = next;
-      if (!store.isLeaveType(todayType)) todayHalfDay = false;
+      if (!store.supportsHalfDay(todayType)) todayHalfDay = false;
       syncTodayTypeUI();
       onTodayEdit();
     });
@@ -540,7 +642,7 @@ export function setupTrackerEvents() {
       const next = store.normalizeEntryType(seg.dataset.type);
       if (next === sheetType) return;
       sheetType = next;
-      if (!store.isLeaveType(sheetType)) sheetHalfDay = false;
+      if (!store.supportsHalfDay(sheetType)) sheetHalfDay = false;
       syncSheetTypeUI();
       onSheetEdit();
     });
@@ -570,8 +672,12 @@ export function setupTrackerEvents() {
   });
 
   const sheetDateInput = $('input-sheet-date');
-  sheetDateInput?.addEventListener('change', () => {
-    if (sheetDirty && !window.confirm('Discard unsaved changes?')) {
+  // Tapping anywhere on the field opens the picker (desktop browsers only open it from the icon).
+  sheetDateInput?.addEventListener('click', () => {
+    try { sheetDateInput.showPicker?.(); } catch (_) {}
+  });
+  sheetDateInput?.addEventListener('change', async () => {
+    if (sheetDirty && !(await askConfirm('Discard unsaved changes?'))) {
       sheetDateInput.value = sheetDate;
       return;
     }
@@ -873,7 +979,7 @@ function createShiftRow(entry, { planned = false } = {}) {
   check.className = 'entry-check';
   check.setAttribute('role', 'checkbox');
   check.setAttribute('aria-checked', String(!!entry.transferred));
-  check.setAttribute('aria-label', `Transferred to spreadsheet — ${formatGermanDate(entry.date, false)}`);
+  check.setAttribute('aria-label', `Transferred to spreadsheet — ${formatDate(entry.date, false)}`);
   check.onclick = () => {
     const updated = store.toggleTransferred(entry.id);
     if (!updated) return;
@@ -899,7 +1005,7 @@ function createShiftRow(entry, { planned = false } = {}) {
 
   const dateEl = document.createElement('span');
   dateEl.className = 'entry-date';
-  dateEl.textContent = formatGermanDate(entry.date, true);
+  dateEl.textContent = formatDate(entry.date, true);
   headerRow.appendChild(dateEl);
 
   if (halfLeave) {
@@ -978,6 +1084,7 @@ export function initSettings() {
 
   renderWorkingDays();
   renderThemeSegments();
+  renderDateFormats();
   applyAccent(store.settings.themeAccent || '#3b82f6');
 }
 
@@ -1078,6 +1185,21 @@ export function setupSettingsEvents() {
     };
   });
 
+  $('btn-date-format')?.addEventListener('click', () => {
+    setDateFormatOpen($('date-format-list')?.hidden ?? false);
+  });
+  document.querySelectorAll('#date-format-list .option-row').forEach((row) => {
+    row.onclick = () => {
+      store.updateSetting('dateFormat', store.normalizeDateFormat(row.dataset.format));
+      renderDateFormats();
+      setDateFormatOpen(false);
+      // Every visible date follows the setting.
+      const dateChip = $('today-date-chip');
+      if (dateChip) dateChip.textContent = formatDate(getTodayIso(), true);
+      renderShiftFeed();
+    };
+  });
+
   document.querySelectorAll('#theme-segmented .segment').forEach((seg) => {
     seg.onclick = () => {
       store.updateSetting('theme', seg.dataset.theme);
@@ -1088,8 +1210,8 @@ export function setupSettingsEvents() {
 
   initSwatches();
 
-  $('btn-delete-all')?.addEventListener('click', () => {
-    const confirmed = window.confirm('Delete all logged shifts? This cannot be undone.');
+  $('btn-delete-all')?.addEventListener('click', async () => {
+    const confirmed = await askConfirm('Delete all logged shifts? This cannot be undone.', { confirmLabel: 'Delete all' });
     if (!confirmed) return;
     store.clearAllEntries();
     syncReminder();
@@ -1105,6 +1227,31 @@ export function applyTheme(mode) {
   const root = document.documentElement;
   if (mode === 'light' || mode === 'dark') root.dataset.theme = mode;
   else delete root.dataset.theme;
+}
+
+const DATE_FORMAT_NAMES = { de: 'German', 'en-GB': 'British', 'en-US': 'US', iso: 'ISO' };
+
+function setDateFormatOpen(open) {
+  const toggle = $('btn-date-format');
+  const list = $('date-format-list');
+  if (toggle) toggle.setAttribute('aria-expanded', String(open));
+  if (list) list.hidden = !open;
+}
+
+function renderDateFormats() {
+  const current = store.normalizeDateFormat(store.settings.dateFormat);
+  const today = getTodayIso();
+  const name = $('date-format-name');
+  if (name) name.textContent = DATE_FORMAT_NAMES[current];
+  const example = $('date-format-example');
+  if (example) example.textContent = formatDate(today, true, current);
+  document.querySelectorAll('#date-format-list .option-row').forEach((row) => {
+    const isActive = row.dataset.format === current;
+    row.classList.toggle('active', isActive);
+    row.setAttribute('aria-checked', String(isActive));
+    const example = row.querySelector('.option-example');
+    if (example) example.textContent = formatDate(today, true, row.dataset.format);
+  });
 }
 
 function renderThemeSegments() {

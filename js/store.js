@@ -15,9 +15,17 @@ export const DEFAULT_SETTINGS = {
   initialOvertime: '+00:00',
   themeAccent: '#3b82f6',
   theme: 'auto',
+  dateFormat: 'de',
   reminderEnabled: true,
   reminderLeadMinutes: 15
 };
+
+// How dates are shown: German 29.12.2026, British 29/12/2026, US 12/29/2026, ISO 2026-12-29.
+export const DATE_FORMATS = ['de', 'en-GB', 'en-US', 'iso'];
+
+export function normalizeDateFormat(value) {
+  return DATE_FORMATS.includes(value) ? value : DEFAULT_SETTINGS.dateFormat;
+}
 
 export const ENTRY_TYPES = ['work', 'holiday', 'sick', 'timeoff'];
 
@@ -33,17 +41,25 @@ export function isLeaveType(type) {
   return type === 'holiday' || type === 'sick' || type === 'timeoff';
 }
 
+/**
+ * Only holiday and time off can be half days. Sick leave counts in whole days: going
+ * home sick during the day is a full sick day.
+ */
+export function supportsHalfDay(type) {
+  return type === 'holiday' || type === 'timeoff';
+}
+
 /** True for time off taken from the overtime balance (Zeitausgleich). */
 export function isTimeOffType(type) {
   return type === 'timeoff';
 }
 
 export function isFullLeave(entry) {
-  return !!entry && isLeaveType(entry.type) && !entry.halfDay;
+  return !!entry && isLeaveType(entry.type) && !(supportsHalfDay(entry.type) && entry.halfDay);
 }
 
 export function isHalfLeave(entry) {
-  return !!entry && isLeaveType(entry.type) && !!entry.halfDay;
+  return !!entry && supportsHalfDay(entry.type) && !!entry.halfDay;
 }
 
 export let entries = [];
@@ -173,7 +189,7 @@ export function isWorkingDay(dateStr) {
 
 /**
  * Target minutes for one day: the daily target on working days, 0 on non-working days.
- * Holiday/sick: 0 for a full day, half the target for a half day.
+ * Holiday: 0 for a full day, half the target for a half day. Sick: always 0 (whole days only).
  * Time off keeps the full target, so the hours not worked come out of the balance.
  */
 export function dayTargetMinutes(dateStr, dailyTargetTime = null, { type = 'work', halfDay = false } = {}) {
@@ -181,14 +197,15 @@ export function dayTargetMinutes(dateStr, dailyTargetTime = null, { type = 'work
   const entryType = normalizeEntryType(type);
   const base = timeToMinutes(dailyTargetTime || settings.dailyTargetTime || '08:00');
   if (isTimeOffType(entryType)) return base;
-  if (isLeaveType(entryType) && !halfDay) return 0;
-  return isLeaveType(entryType) && halfDay ? Math.round(base / 2) : base;
+  if (entryType === 'holiday' && halfDay) return Math.round(base / 2);
+  if (isLeaveType(entryType)) return 0;
+  return base;
 }
 
 /**
  * Calculates daily overtime minutes relative to that day's target.
  * Full-day holiday and sick days are neutral (0 overtime impact).
- * Half-day holiday and sick days compare worked hours against half the daily target.
+ * Half-day holidays compare worked hours against half the daily target.
  * Full-day time off counts as minus the target; half-day time off compares worked
  * hours against the full target.
  */
@@ -199,6 +216,36 @@ export function calcDayOvertimeMinutes(entry, dailyTargetTime = null) {
   const target = dayTargetMinutes(entry.date, dailyTargetTime, entry);
   const net = fullLeave ? 0 : calcNetMinutes(entry.startTime, entry.endTime, entry.breakTime);
   return net - target;
+}
+
+/**
+ * Splits a holiday or time-off day's full target into the parts shown as a bar:
+ * `work` (worked time within the target), `short` (target hours neither worked nor
+ * covered), `holiday` / `timeoff` (what covers the rest) and `extra` (worked beyond it).
+ * Returns null where no bar applies: work and sick days, or a day with no target.
+ */
+export function daySplit(entry, dailyTargetTime = null) {
+  if (!entry) return null;
+  const type = normalizeEntryType(entry.type);
+  if (type !== 'holiday' && type !== 'timeoff') return null;
+  if (!isWorkingDay(entry.date)) return null;
+  const target = timeToMinutes(dailyTargetTime || settings.dailyTargetTime || '08:00');
+  if (target <= 0) return null;
+
+  const full = isFullLeave(entry);
+  const net = full ? 0 : calcNetMinutes(entry.startTime, entry.endTime, entry.breakTime);
+  // Holiday covers a fixed share; time off covers whatever isn't worked.
+  const covered = type === 'holiday' ? (full ? target : Math.round(target / 2)) : Math.max(0, target - net);
+  const toWork = target - covered;
+  const work = Math.min(net, toWork);
+  const parts = [
+    { kind: 'work', mins: work },
+    { kind: 'short', mins: toWork - work },
+    { kind: type, mins: covered },
+    { kind: 'extra', mins: Math.max(0, net - toWork) }
+  ].filter((part) => part.mins > 0);
+
+  return { target, parts, dayMins: calcDayOvertimeMinutes(entry, dailyTargetTime) };
 }
 
 /**
@@ -290,7 +337,7 @@ export function loadEntries() {
     // Normalize any legacy format entries
     entries.forEach((e) => {
       e.type = normalizeEntryType(e.type);
-      if (isLeaveType(e.type) && e.halfDay) {
+      if (supportsHalfDay(e.type) && e.halfDay) {
         e.halfDay = true;
       } else {
         delete e.halfDay;
@@ -335,7 +382,7 @@ export function findEntryById(id) {
 export function addOrUpdateEntry({ id = null, date, type = 'work', halfDay = false, startTime, endTime, breakTime, transferred = undefined }) {
   const d = date || localIso();
   const entryType = normalizeEntryType(type);
-  const isHalf = isLeaveType(entryType) && !!halfDay;
+  const isHalf = supportsHalfDay(entryType) && !!halfDay;
   const fullLeave = isLeaveType(entryType) && !isHalf;
   let existingIdx = id !== null ? entries.findIndex((e) => e.id === id) : -1;
   if (existingIdx === -1 && d) {
@@ -412,6 +459,7 @@ export function loadSettings() {
     const parsed = JSON.parse(raw);
     settings = { ...DEFAULT_SETTINGS, ...parsed };
     settings.workingDays = normalizeWorkingDays(settings.workingDays);
+    settings.dateFormat = normalizeDateFormat(settings.dateFormat);
   } catch (err) {
     console.error(`[store] ${SETTINGS_FILE} parse error, using defaults:`, err);
     settings = { ...DEFAULT_SETTINGS };

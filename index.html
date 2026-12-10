@@ -38,7 +38,7 @@
         <!-- Start & End Times (24h steppers, 15 min increments) -->
         <div class="time-grid">
           <div class="time-col">
-            <label for="input-today-start" class="field-label">Start</label>
+            <label for="input-today-start" id="today-start-label" class="field-label">Start</label>
             <div class="stepper" id="stepper-today-start" data-mode="clock" data-step="15">
               <button type="button" class="stepper-btn" data-delta="-1" aria-label="Start 15 minutes earlier">−</button>
               <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="input-today-start" value="08:30">
@@ -47,7 +47,7 @@
             <button type="button" id="btn-today-now-start" class="link-btn link-btn-right">Now</button>
           </div>
           <div class="time-col">
-            <label for="input-today-end" class="field-label">End</label>
+            <label for="input-today-end" id="today-end-label" class="field-label">End</label>
             <div class="stepper" id="stepper-today-end" data-mode="clock" data-step="15">
               <button type="button" class="stepper-btn" data-delta="-1" aria-label="End 15 minutes earlier">−</button>
               <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="input-today-end" value="17:00">
@@ -69,26 +69,41 @@
 
         <!-- Net Preview Box -->
         <div class="net-preview-box">
-          <div class="row-between">
-            <span class="muted">Net work time</span>
-            <span class="net-line">
-              <span id="today-overnight" class="overnight-hint" hidden>+1 day</span>
-              <span id="today-net-time" class="net-value">08:00</span>
-            </span>
+          <div id="today-net-rows" class="net-rows">
+            <div class="row-between">
+              <span class="muted">Net work time</span>
+              <span class="net-line">
+                <span id="today-overnight" class="overnight-hint" hidden>+1 day</span>
+                <span id="today-net-time" class="net-value">08:00</span>
+              </span>
+            </div>
+            <div class="row-between">
+              <span class="muted">Overtime vs target</span>
+              <span id="today-overtime" class="overtime-value positive">+00:00</span>
+            </div>
           </div>
-          <div class="row-between">
-            <span class="muted">Overtime vs target</span>
-            <span id="today-overtime" class="overtime-value positive">+00:00</span>
+          <div id="today-split" class="day-split" hidden>
+            <div class="row-between">
+              <span id="today-split-label" class="muted">Your 08:00 day</span>
+              <span id="today-split-value" class="overtime-value">+00:00</span>
+            </div>
+            <div id="today-split-bar" class="split-bar"></div>
           </div>
           <p id="today-nonworking-hint" class="muted-small nonworking-hint" hidden>Non-working day — all hours count as overtime.</p>
-          <p id="today-halfday-hint" class="muted-small nonworking-hint" hidden></p>
         </div>
       </div>
 
       <div id="today-leave-box" class="net-preview-box leave-box" hidden>
-        <div class="row-between">
+        <div id="today-leave-head" class="row-between">
           <span id="today-leave-label" class="leave-title">Holiday</span>
           <span id="today-leave-badge" class="badge">+00:00</span>
+        </div>
+        <div id="today-leave-split" class="day-split" hidden>
+          <div class="row-between">
+            <span id="today-leave-split-label" class="muted">Your 08:00 day</span>
+            <span id="today-leave-split-value" class="overtime-value">+00:00</span>
+          </div>
+          <div id="today-leave-split-bar" class="split-bar"></div>
         </div>
         <p id="today-leave-text" class="muted-small">Full day off — counts as 00:00 overtime.</p>
       </div>
@@ -278,6 +293,33 @@
       </div>
 
       <div class="form-group">
+        <span id="date-format-label" class="field-label">Date format</span>
+        <!-- Folded to the current choice; tapping it opens the full list in place. -->
+        <button type="button" id="btn-date-format" class="picker-toggle" aria-expanded="false" aria-controls="date-format-list" aria-labelledby="date-format-label date-format-name">
+          <span class="option-text"><span id="date-format-name" class="option-name">German</span><span id="date-format-example" class="option-example"></span></span>
+          <svg class="picker-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div id="date-format-list" class="option-list picker-list" role="radiogroup" aria-labelledby="date-format-label" hidden>
+          <button type="button" class="option-row" data-format="de" role="radio" aria-checked="false">
+            <span class="option-radio" aria-hidden="true"></span>
+            <span class="option-text"><span class="option-name">German</span><span class="option-example"></span></span>
+          </button>
+          <button type="button" class="option-row" data-format="en-GB" role="radio" aria-checked="false">
+            <span class="option-radio" aria-hidden="true"></span>
+            <span class="option-text"><span class="option-name">British</span><span class="option-example"></span></span>
+          </button>
+          <button type="button" class="option-row" data-format="en-US" role="radio" aria-checked="false">
+            <span class="option-radio" aria-hidden="true"></span>
+            <span class="option-text"><span class="option-name">US</span><span class="option-example"></span></span>
+          </button>
+          <button type="button" class="option-row" data-format="iso" role="radio" aria-checked="false">
+            <span class="option-radio" aria-hidden="true"></span>
+            <span class="option-text"><span class="option-name">ISO</span><span class="option-example"></span></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="form-group">
         <span class="field-label">Accent color</span>
         <div id="swatches" class="swatches"></div>
       </div>
@@ -304,12 +346,14 @@
       <div class="form-group">
         <div class="row-between">
           <label for="input-sheet-date" class="field-label">Date</label>
-          <span class="date-meta">
-            <span id="sheet-planned-chip" class="future-chip" hidden>planned</span>
-            <span id="sheet-date-display" class="muted-small"></span>
-          </span>
+          <span id="sheet-planned-chip" class="future-chip" hidden>planned</span>
         </div>
-        <input type="date" id="input-sheet-date" class="field date-field">
+        <!-- The native date input formats by device locale (12/29/2026, 29/12/2026, …), so it sits
+             invisibly on top of our own German-formatted text and only supplies the picker. -->
+        <div class="date-picker">
+          <span id="sheet-date-text" class="field date-field date-text" aria-hidden="true"></span>
+          <input type="date" id="input-sheet-date" class="date-native">
+        </div>
       </div>
 
       <div id="sheet-type-segmented" class="segmented segmented-4" role="radiogroup" aria-label="Day type">
@@ -327,7 +371,7 @@
       <div id="sheet-work-fields" class="work-fields">
         <div class="time-grid">
           <div class="time-col">
-            <label for="input-sheet-start" class="field-label">Start</label>
+            <label for="input-sheet-start" id="sheet-start-label" class="field-label">Start</label>
             <div class="stepper" id="stepper-sheet-start" data-mode="clock" data-step="15">
               <button type="button" class="stepper-btn" data-delta="-1" aria-label="Start 15 minutes earlier">−</button>
               <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="input-sheet-start" value="08:30">
@@ -336,7 +380,7 @@
             <button type="button" id="btn-sheet-now-start" class="link-btn link-btn-right">Now</button>
           </div>
           <div class="time-col">
-            <label for="input-sheet-end" class="field-label">End</label>
+            <label for="input-sheet-end" id="sheet-end-label" class="field-label">End</label>
             <div class="stepper" id="stepper-sheet-end" data-mode="clock" data-step="15">
               <button type="button" class="stepper-btn" data-delta="-1" aria-label="End 15 minutes earlier">−</button>
               <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="input-sheet-end" value="17:00">
@@ -356,38 +400,65 @@
         </div>
 
         <div class="net-preview-box">
-          <div class="row-between">
-            <span class="muted">Net work time</span>
-            <span class="net-line">
-              <span id="sheet-overnight" class="overnight-hint" hidden>+1 day</span>
-              <span id="sheet-net-time" class="net-value">08:00</span>
-            </span>
+          <div id="sheet-net-rows" class="net-rows">
+            <div class="row-between">
+              <span class="muted">Net work time</span>
+              <span class="net-line">
+                <span id="sheet-overnight" class="overnight-hint" hidden>+1 day</span>
+                <span id="sheet-net-time" class="net-value">08:00</span>
+              </span>
+            </div>
+            <div class="row-between">
+              <span class="muted">Overtime vs target</span>
+              <span id="sheet-overtime" class="overtime-value positive">+00:00</span>
+            </div>
           </div>
-          <div class="row-between">
-            <span class="muted">Overtime vs target</span>
-            <span id="sheet-overtime" class="overtime-value positive">+00:00</span>
+          <div id="sheet-split" class="day-split" hidden>
+            <div class="row-between">
+              <span id="sheet-split-label" class="muted">Your 08:00 day</span>
+              <span id="sheet-split-value" class="overtime-value">+00:00</span>
+            </div>
+            <div id="sheet-split-bar" class="split-bar"></div>
           </div>
           <p id="sheet-nonworking-hint" class="muted-small nonworking-hint" hidden>Non-working day — all hours count as overtime.</p>
-          <p id="sheet-halfday-hint" class="muted-small nonworking-hint" hidden></p>
         </div>
       </div>
 
       <div id="sheet-leave-box" class="net-preview-box leave-box" hidden>
-        <div class="row-between">
+        <div id="sheet-leave-head" class="row-between">
           <span id="sheet-leave-label" class="leave-title">Holiday</span>
           <span id="sheet-leave-badge" class="badge">+00:00</span>
+        </div>
+        <div id="sheet-leave-split" class="day-split" hidden>
+          <div class="row-between">
+            <span id="sheet-leave-split-label" class="muted">Your 08:00 day</span>
+            <span id="sheet-leave-split-value" class="overtime-value">+00:00</span>
+          </div>
+          <div id="sheet-leave-split-bar" class="split-bar"></div>
         </div>
         <p id="sheet-leave-text" class="muted-small">Full day off — counts as 00:00 overtime.</p>
       </div>
 
       <div id="sheet-projection" class="row-between projection-line" hidden>
-        <span class="muted-small">Balance afterwards</span>
+        <span class="muted-small">Balance after all planned days</span>
         <span id="sheet-projection-value" class="overtime-value positive">+00:00</span>
       </div>
 
       <div class="row">
         <button type="button" id="btn-sheet-delete" class="btn btn-danger">🗑️ Delete</button>
         <button type="button" id="btn-sheet-save" class="btn btn-ghost">Save</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== CONFIRM DIALOG ==================== -->
+  <!-- In-app replacement for window.confirm(), which shows the WebView's page address. -->
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-message">
+    <div class="confirm-inner">
+      <p id="confirm-message" class="confirm-message">Discard unsaved changes?</p>
+      <div class="row">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="btn-confirm-ok" class="btn btn-danger">Discard</button>
       </div>
     </div>
   </dialog>
