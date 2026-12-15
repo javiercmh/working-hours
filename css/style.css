@@ -1089,3 +1089,45 @@ code {
 
 /* The app adds .kb only while the on-screen keyboard is visible. */
 body.kb .tabbar { display: none; }
+
+/* --- Host settings rows --- */
+.host-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.host-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 14px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.host-row[hidden] { display: none; }
+.host-row:active { background: var(--tint); }
+.host-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.host-row-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.host-chev {
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--muted);
+  flex-shrink: 0;
+}

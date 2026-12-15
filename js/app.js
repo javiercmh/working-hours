@@ -19,6 +19,7 @@ export function switchTab(paneName) {
     ui.renderDashboard();
   } else if (paneName === 'settings') {
     ui.initSettings();
+    ui.refreshHostSettings();
   }
   window.scrollTo(0, 0);
 }
@@ -91,6 +92,15 @@ ui.setupSettingsEvents();
 
 ui.initTodayEditor();
 ui.initSettings();
+ui.refreshHostSettings();
 ui.syncReminder(); // Re-arm today's reminder on every launch.
+
+addEventListener('app2:open-settings', () => {
+  switchTab('settings');
+});
+if (window.app2OpenSettingsRequested) {
+  window.app2OpenSettingsRequested = false;
+  switchTab('settings');
+}
 
 console.log(`[Working Hours] Ready — ${store.entries.length} shifts loaded, bridge: ${bridge.isNative ? 'native Android' : 'browser fallback'}.`);
