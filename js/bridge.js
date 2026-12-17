@@ -227,14 +227,14 @@ if (SETTINGS) SETTINGS.onmessage = (event) => {
     else pending.resolve(true);
   }
 };
-function settingsCommand(action, options) {
+function settingsCommand(action, options, { timeout = 10000 } = {}) {
   if (!SETTINGS) return Promise.reject(Object.assign(new Error('Host settings require a supported host.'), { code: 'unavailable' }));
   const id = `settings-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const timer = timeout && setTimeout(() => {
       settingsRequests.delete(id);
       reject(Object.assign(new Error('Settings request timed out.'), { code: 'timeout' }));
-    }, 10000);
+    }, timeout);
     settingsRequests.set(id, { resolve, reject, timer });
     try { SETTINGS.postMessage(JSON.stringify(options ? { id, action, options } : { id, action })); }
     catch (error) { clearTimeout(timer); settingsRequests.delete(id); reject(error); }
@@ -244,6 +244,13 @@ export const hostSettings = {
   available: Boolean(SETTINGS),
   status: () => settingsCommand('status'),
   openBackup: (theme) => settingsCommand('backup', theme),
+  // Data backup drawn by the app: status().dataBackup === true. exportData() → {saved} | {cancelled};
+  // chooseRestore() → {token, files} | {cancelled}; applyRestore(token) reloads the page, after which
+  // restoreResult() reports {restored} once.
+  exportData: () => settingsCommand('exportData', null, { timeout: 0 }),
+  chooseRestore: () => settingsCommand('chooseRestore', null, { timeout: 0 }),
+  applyRestore: (token) => settingsCommand('applyRestore', { token }, { timeout: 0 }),
+  restoreResult: () => settingsCommand('restoreResult'),
   syncTheme: (theme, followSystem = false) => {
     if (!SETTINGS) return Promise.resolve(false);
     return settingsCommand('theme', { theme, followSystem: Boolean(followSystem) }).catch(() => false);

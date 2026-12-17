@@ -2,6 +2,7 @@
 // Goes through store.js; never calls bridge directly. See AGENTS.md for platform rules.
 
 import * as store from './store.js';
+import { createBackupDialog } from './backup.js';
 import * as bridge from './bridge.js';
 import { attachTimeField } from './timefield.js';
 
@@ -1246,6 +1247,9 @@ export function applyTheme(mode) {
   bridge.hostSettings.syncTheme(resolvedTheme(), activeThemeMode === 'auto');
 }
 
+// Whether the host supplies only the file pickers, leaving the backup screen to this app.
+let ownsBackup = false;
+
 function bindHostListeners() {
   if (hostListenersBound) return;
   hostListenersBound = true;
@@ -1254,8 +1258,14 @@ function bindHostListeners() {
       bridge.hostSettings.syncTheme(resolvedTheme(), true);
     }
   });
+  const backup = createBackupDialog({
+    hostSettings: bridge.hostSettings, toast, beforeRestore: flushSave,
+    classes: { dialog: 'confirm-dialog', body: 'confirm-inner', actions: 'row', primary: 'btn btn-primary', secondary: 'btn btn-ghost', danger: 'btn btn-danger' }
+  });
+  if (bridge.hostSettings.available) backup.report();
   $('btn-host-backup')?.addEventListener('click', () => {
-    bridge.hostSettings.openBackup(themePayload()).catch((err) => toast(err.message));
+    if (ownsBackup) backup.open();
+    else bridge.hostSettings.openBackup(themePayload()).catch((err) => toast(err.message));
   });
   $('btn-host-updates')?.addEventListener('click', () => {
     bridge.updates.open().catch((err) => toast(err.message));
@@ -1288,6 +1298,7 @@ export async function refreshHostSettings() {
   if (bridge.hostSettings.available) {
     try {
       const status = await bridge.hostSettings.status();
+      ownsBackup = status.dataBackup === true;
       if (backupBtn) {
         const showBackup = Boolean(status.backup);
         backupBtn.hidden = !showBackup;

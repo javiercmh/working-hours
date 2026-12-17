@@ -40,6 +40,7 @@ $$\text{UI (ui.js)} \longrightarrow \text{Store (store.js)} \longrightarrow \tex
 | `js/app.js` | Bootstrap | Application entry point, tab switching, and hiding the bottom bar only while the on-screen keyboard is visible. |
 | `js/ui.js` | Presentation | DOM rendering, German date formatting, live net previews, autosave scheduling, the editor sheet, transfer checkboxes, theme application, and toast notifications. Never calls the bridge directly. |
 | `js/bridge.js` | Host Bridge | Also wraps the scheduled-notification API (`scheduleNotification` / `cancelScheduledNotification`) and exact-alarm access. A `setTimeout` is used only in browser previews, where it lasts only while the page remains open. |
+| `js/backup.js` | Presentation | The app’s own Backup & restore dialog over the host’s file pickers (`hostSettings.exportData`, `chooseRestore`, `applyRestore`). |
 | `js/timefield.js` | Time Control | Reusable 24h `HH:MM` stepper (±15 min, snap-to-grid, hold-to-repeat, free typing). Replaces `<input type="time">`, whose 12h/24h format follows device locale. |
 | `js/store.js` | Data & State | Business logic, `HH:MM` time math, overhours calculations, and file synchronization with `data/*.json`. |
 | `js/bridge.js` | Host Bridge | Sole wrapper around `window.AndroidStorage` (with desktop browser fallback). |
