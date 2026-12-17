@@ -1254,14 +1254,8 @@ function bindHostListeners() {
       bridge.hostSettings.syncTheme(resolvedTheme(), true);
     }
   });
-  $('btn-host-notifications')?.addEventListener('click', () => {
-    bridge.hostSettings.openNotifications(themePayload()).catch((err) => toast(err.message));
-  });
   $('btn-host-backup')?.addEventListener('click', () => {
     bridge.hostSettings.openBackup(themePayload()).catch((err) => toast(err.message));
-  });
-  $('btn-host-permissions')?.addEventListener('click', () => {
-    bridge.hostSettings.openPermissions(themePayload()).catch((err) => toast(err.message));
   });
   $('btn-host-updates')?.addEventListener('click', () => {
     bridge.updates.open().catch((err) => toast(err.message));
@@ -1284,10 +1278,7 @@ function bindHostListeners() {
 export async function refreshHostSettings() {
   bindHostListeners();
   const card = $('host-settings-card');
-  const notifBtn = $('btn-host-notifications');
-  const notifBadge = $('host-notif-badge');
   const backupBtn = $('btn-host-backup');
-  const permBtn = $('btn-host-permissions');
   const updatesBtn = $('btn-host-updates');
   const updatesSub = $('host-updates-sub');
   const updatesBadge = $('host-updates-badge');
@@ -1297,36 +1288,16 @@ export async function refreshHostSettings() {
   if (bridge.hostSettings.available) {
     try {
       const status = await bridge.hostSettings.status();
-      if (notifBtn) {
-        const showNotif = Boolean(status.notifications);
-        notifBtn.hidden = !showNotif;
-        if (showNotif) anyVisible = true;
-        if (notifBadge) {
-          const allowed = bridge.hasNotificationPermission()
-            && (!bridge.canScheduleWhileClosed || bridge.schedulesExactly());
-          notifBadge.textContent = allowed ? 'Allowed' : 'Action needed';
-          notifBadge.classList.toggle('positive', allowed);
-        }
-      }
       if (backupBtn) {
         const showBackup = Boolean(status.backup);
         backupBtn.hidden = !showBackup;
         if (showBackup) anyVisible = true;
       }
-      if (permBtn) {
-        const showPerm = Boolean(status.permissions);
-        permBtn.hidden = !showPerm;
-        if (showPerm) anyVisible = true;
-      }
     } catch {
-      if (notifBtn) notifBtn.hidden = true;
       if (backupBtn) backupBtn.hidden = true;
-      if (permBtn) permBtn.hidden = true;
     }
   } else {
-    if (notifBtn) notifBtn.hidden = true;
     if (backupBtn) backupBtn.hidden = true;
-    if (permBtn) permBtn.hidden = true;
   }
 
   if (updatesBtn) {

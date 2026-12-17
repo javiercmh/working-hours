@@ -243,9 +243,7 @@ function settingsCommand(action, options) {
 export const hostSettings = {
   available: Boolean(SETTINGS),
   status: () => settingsCommand('status'),
-  openNotifications: (theme) => settingsCommand('notifications', theme),
   openBackup: (theme) => settingsCommand('backup', theme),
-  openPermissions: (theme) => settingsCommand('permissions', theme),
   syncTheme: (theme, followSystem = false) => {
     if (!SETTINGS) return Promise.resolve(false);
     return settingsCommand('theme', { theme, followSystem: Boolean(followSystem) }).catch(() => false);
