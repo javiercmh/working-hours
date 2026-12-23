@@ -401,7 +401,9 @@ export function addOrUpdateEntry({ id = null, date, type = 'work', halfDay = fal
     endTime: fullLeave ? '' : (endTime || settings.defaultEndTime || '18:00'),
     breakTime: fullLeave ? '' : (breakTime || settings.defaultBreakTime || '01:00'),
     transferred: isTransferred,
-    createdAt: existing?.createdAt || Date.now()
+    createdAt: existing?.createdAt || Date.now(),
+    // A running break timer survives edits to the day, but a full day off has no break.
+    ...(!fullLeave && existing?.breakTimerStart ? { breakTimerStart: existing.breakTimerStart } : {})
   };
 
   if (existingIdx !== -1) {
@@ -412,6 +414,44 @@ export function addOrUpdateEntry({ id = null, date, type = 'work', halfDay = fal
 
   saveEntries();
   return entryData;
+}
+
+// --- Break timer ---
+// A running timer is only a start instant on its entry. Whole elapsed minutes are
+// moved into `breakTime` and the anchor advances by the same amount, so it keeps
+// counting while the app is closed and manual ±15 min edits never touch it.
+
+export const MAX_BREAK_MINUTES = 12 * 60;
+
+export function findRunningBreak() {
+  return entries.find((e) => e.breakTimerStart) || null;
+}
+
+export function startBreakTimer(date, now = Date.now()) {
+  const entry = findEntryByDate(date);
+  if (!entry || isFullLeave(entry)) return null;
+  entry.breakTimerStart = now;
+  saveEntries();
+  return entry;
+}
+
+/** Moves whole elapsed minutes into `breakTime`. Returns true when it changed. */
+export function foldBreakTimer(entry, now = Date.now()) {
+  if (!entry?.breakTimerStart) return false;
+  const minutes = Math.floor(Math.max(0, now - entry.breakTimerStart) / 60000);
+  if (!minutes) return false;
+  entry.breakTime = minutesToTime(Math.min(MAX_BREAK_MINUTES, timeToMinutes(entry.breakTime) + minutes));
+  entry.breakTimerStart += minutes * 60000;
+  saveEntries();
+  return true;
+}
+
+export function stopBreakTimer(entry, now = Date.now()) {
+  if (!entry?.breakTimerStart) return null;
+  foldBreakTimer(entry, now);
+  delete entry.breakTimerStart;
+  saveEntries();
+  return entry;
 }
 
 export function setTransferred(id, value) {

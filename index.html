@@ -60,10 +60,13 @@
         <!-- Total Break Time with 0, 30, 60, 90 presets -->
         <div class="break-section">
           <label for="input-today-break" class="field-label">Break</label>
-          <div class="stepper" id="stepper-today-break" data-mode="duration" data-step="15">
-            <button type="button" class="stepper-btn" data-delta="-1" aria-label="Break 15 minutes shorter">−</button>
-            <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="input-today-break" value="00:30">
-            <button type="button" class="stepper-btn" data-delta="1" aria-label="Break 15 minutes longer">+</button>
+          <div class="break-row">
+            <div class="stepper" id="stepper-today-break" data-mode="duration" data-step="15">
+              <button type="button" class="stepper-btn" data-delta="-1" aria-label="Break 15 minutes shorter">−</button>
+              <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="input-today-break" value="00:30">
+              <button type="button" class="stepper-btn" data-delta="1" aria-label="Break 15 minutes longer">+</button>
+            </div>
+            <button type="button" id="btn-today-break-timer" class="timer-btn" aria-label="Start break timer">▶</button>
           </div>
         </div>
 

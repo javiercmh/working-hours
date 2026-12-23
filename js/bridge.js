@@ -114,6 +114,22 @@ export function hasNotificationPermission() {
   return 'Notification' in window && Notification.permission === 'granted';
 }
 
+// A running timer in the notification shade with a Stop button (App² for Android, level 16+).
+export const timerNotification = {
+  show(id, sinceMillis, untilMillis, title, stopLabel) {
+    if (typeof N?.showTimerNotification !== 'function') return false;
+    return N.showTimerNotification(id, String(sinceMillis), String(untilMillis), title, stopLabel);
+  },
+  // The time Stop was tapped, returned once; null when it was not.
+  takeStop(id) {
+    return typeof N?.takeTimerStop === 'function' ? Number(N.takeTimerStop(id)) || null : null;
+  }
+};
+
+export function cancelNotification(id) {
+  return N ? N.cancelNotification(id) : false;
+}
+
 // Fire-and-forget: the Android dialog is async, so this returns before the user answers.
 // Listen for the `app2:notifperm` event on window for the real outcome.
 export function requestNotificationPermission() {

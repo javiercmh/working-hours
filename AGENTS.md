@@ -10,6 +10,7 @@ This document describes the **Working Hours** application — its features, user
 
 **Working Hours** (stylized as **Hours**) is an offline-first, mobile-optimized working hours, break, and overhours tracking application designed for fast daily timekeeping:
 - **Today Tracker**: Dedicated interface to log today's working hours with 24h ±15 min time steppers for start, end, and break — plus a Work / Holiday / Sick / Time off selector (with Full day / Half day for holiday and time off).
+- **Break Timer**: A ▶ / ■ button beside the Today card's break stepper counts the break up, starting from the value already in the field and showing seconds while it runs. The ±15 min buttons stay usable and then add or remove exactly 15 minutes (no snapping). The timer keeps counting while the app is closed, stops at midnight of its day, and is dropped if the day becomes a full day off. In App² on Android (host level 16) a running timer also shows as a silent notification with a **Stop** button; the stop time is collected the next time the app looks. The Shift Editor Sheet has no timer.
 - **Holiday & Sick Days**: Days can be marked as `holiday` (full or half day) or `sick` (whole days only — going home sick during the day is a full sick day) in both the Today card and Shift Editor Sheet. Full-day leave hides the time steppers, counts as `+00:00` overtime, and skips the end-of-day reminder. A half-day holiday keeps the time steppers visible and halves that day's working target (e.g. `08:00` → `04:00`).
 - **Time Off (Zeitausgleich)**: The `timeoff` type spends overtime. It shares the leave UI (Full day / Half day, no times on a full day, no reminder), but keeps the **full** daily target: a full day counts as minus the target (`-08:00`; `00:00` on a non-working day), and a half day compares the hours actually worked against the full target.
 - **Day Split Bar**: Holiday and time-off days replace the net/overtime rows with a bar of the day's target, split into worked time, what covers the rest (holiday or overtime), and any shortfall or extra; the header shows the day's effect on the balance. On a half day the steppers read `Working from` / `Working until`, because they hold the part you work. Sick and work days keep the net/overtime rows.
@@ -79,6 +80,7 @@ The output visualization strictly tracks and displays these exact core fields in
 - **`startTime`**: Shift start time in `HH:MM` (24h format), or `""` for full-day holiday/sick/time-off entries.
 - **`endTime`**: Shift end time in `HH:MM` (24h format), or `""` for full-day holiday/sick/time-off entries.
 - **`breakTime`**: Total break duration in `HH:MM` (e.g. `00:30` for 30 minutes), or `""` for full-day holiday/sick/time-off entries.
+- **`breakTimerStart`**: Optional epoch milliseconds, present only while the break timer runs. Whole elapsed minutes are moved into `breakTime` and this anchor advances by the same amount.
 - **`transferred`**: Boolean flag indicating whether the entry has been manually transferred into an external spreadsheet.
 
 ### 3.2. Settings Schema (`data/settings.json`)

@@ -363,6 +363,25 @@ code {
   flex-direction: column;
   gap: 8px;
 }
+/* Break timer: a button beside the stepper; both turn red while it runs. */
+.break-row { display: flex; gap: 8px; }
+.break-row .stepper { flex: 1; min-width: 0; }
+.timer-btn {
+  width: 52px;
+  flex: none;
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+  background: none;
+  color: var(--accent);
+  font-size: 1rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.timer-btn:active { opacity: 0.7; }
+.timer-btn.running { background: var(--accent); color: var(--on-accent); }
+.stepper.running { border-color: var(--accent); }
+.stepper.running .stepper-value { color: var(--accent); }
+
 /* Net Preview Box */
 .net-preview-box {
   background: var(--inset);

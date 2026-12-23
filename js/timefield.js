@@ -55,7 +55,8 @@ export function attachTimeField(el, options = {}) {
     mode = el?.dataset.mode || 'clock',
     step = parseInt(el?.dataset.step, 10) || 15,
     max = 12 * 60,
-    onCommit = null
+    onCommit = null,
+    snap = () => true
   } = options;
 
   const input = el?.querySelector('.stepper-value');
@@ -69,8 +70,11 @@ export function attachTimeField(el, options = {}) {
     return ((value % DAY_MINS) + DAY_MINS) % DAY_MINS;
   }
 
+  let seconds = null; // Shown behind HH:MM while a timer runs.
+
   function render() {
-    input.value = minutesToTime(mins);
+    const running = seconds !== null && document.activeElement !== input;
+    input.value = minutesToTime(mins) + (running ? `:${String(seconds).padStart(2, '0')}` : '');
   }
 
   function commit() {
@@ -80,7 +84,7 @@ export function attachTimeField(el, options = {}) {
 
   // Snap to the step grid first, then step. From 14:07: + -> 14:15, − -> 14:00.
   function bump(dir) {
-    const offGrid = mins % step !== 0;
+    const offGrid = snap() && mins % step !== 0;
     if (offGrid) {
       mins = normalize(dir > 0 ? Math.ceil(mins / step) * step : Math.floor(mins / step) * step);
     } else {
@@ -147,7 +151,10 @@ export function attachTimeField(el, options = {}) {
   });
 
   // --- Direct typing stays available (numeric keypad, normalised on commit). ---
-  input.addEventListener('focus', () => input.select());
+  input.addEventListener('focus', () => {
+    render(); // Typing works on plain HH:MM.
+    input.select();
+  });
   input.addEventListener('blur', readInput);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -169,6 +176,11 @@ export function attachTimeField(el, options = {}) {
       mins = normalize(timeToMinutes(value));
       render();
       if (!silent && onCommit) onCommit(input.value);
+    },
+    setSeconds: (value) => {
+      seconds = value;
+      el.classList.toggle('running', value !== null);
+      render();
     },
     element: el,
     input

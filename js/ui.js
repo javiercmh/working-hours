@@ -12,6 +12,7 @@ const ACCENTS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#ec4899
 const SAVE_DEBOUNCE = 250;
 // Fixed id so every reschedule replaces the previous alarm instead of stacking.
 const REMINDER_ID = 1015;
+const BREAK_TIMER_ID = 1016;
 
 // Set once the host reports a refused prompt: Android won't show it again, so the
 // only remaining route is the system notification screen.
@@ -283,6 +284,103 @@ export function initTodayEditor() {
   setTodayStatus(existing ? 'saved' : 'none');
 
   updateTodayPreview();
+  tickBreakTimer();
+}
+
+// --- Break timer (Today card) ---
+
+function renderBreakTimer(entry) {
+  const running = !!entry;
+  const button = $('btn-today-break-timer');
+  const label = running ? '■' : '▶';
+  // Only touch the DOM on a change: this runs every second.
+  if (button && button.textContent !== label) {
+    button.textContent = label;
+    button.classList.toggle('running', running);
+    button.setAttribute('aria-label', running ? 'Stop break timer' : 'Start break timer');
+  }
+  fields.todayBreak?.setSeconds(running ? Math.floor(Math.max(0, Date.now() - entry.breakTimerStart) / 1000) % 60 : null);
+}
+
+function showBreak(entry) {
+  fields.todayBreak?.set(entry.breakTime);
+  updateTodayPreview();
+  if ($('pane-dashboard')?.classList.contains('active')) renderDashboard();
+}
+
+// The notification counts from the moment a break with no earlier minutes would have started.
+// Only re-posted when that changes (±15 min), so a swiped-away one stays away.
+let notifiedSince;
+
+function syncBreakNotification(entry) {
+  const since = entry ? entry.breakTimerStart - store.timeToMinutes(entry.breakTime) * 60000 : null;
+  if (since === notifiedSince) return;
+  notifiedSince = since;
+  if (since === null) {
+    bridge.cancelNotification(BREAK_TIMER_ID);
+  } else {
+    bridge.timerNotification.show(BREAK_TIMER_ID, since, endOfDay(entry.date), 'Break', 'Stop');
+  }
+}
+
+function endOfDay(date) {
+  const midnight = new Date(`${date}T00:00:00`);
+  midnight.setDate(midnight.getDate() + 1);
+  return midnight.getTime();
+}
+
+export function tickBreakTimer() {
+  let entry = store.findRunningBreak();
+  if (!entry) {
+    renderBreakTimer(null);
+    syncBreakNotification(null);
+    return;
+  }
+
+  // A timer left running past its day ends at midnight.
+  if (entry.date !== getTodayIso()) {
+    const midnight = endOfDay(entry.date);
+    store.stopBreakTimer(entry, Math.min(midnight, bridge.timerNotification.takeStop(BREAK_TIMER_ID) || midnight));
+    initTodayEditor();
+    renderDashboard();
+    toast('Break timer stopped at midnight');
+    return;
+  }
+
+  // Don't move the value under someone typing it, or under today's open sheet:
+  // the anchor catches up afterwards.
+  if (sheetDate === entry.date || document.activeElement === fields.todayBreak?.input) return;
+
+  flushSave(); // A pending ±15 min edit lands before elapsed minutes are added.
+  entry = store.findRunningBreak();
+
+  const stoppedAt = entry && bridge.timerNotification.takeStop(BREAK_TIMER_ID);
+  if (stoppedAt) {
+    store.stopBreakTimer(entry, stoppedAt);
+    showBreak(entry);
+    entry = null;
+  } else if (entry && store.foldBreakTimer(entry)) {
+    showBreak(entry);
+  }
+  renderBreakTimer(entry);
+  syncBreakNotification(entry);
+}
+
+function toggleBreakTimer() {
+  flushSave();
+  const running = store.findRunningBreak();
+  if (running) {
+    // Stop may have been tapped on the notification first.
+    store.stopBreakTimer(running, bridge.timerNotification.takeStop(BREAK_TIMER_ID) || Date.now());
+    showBreak(running);
+    setTodayStatus('saved');
+  } else {
+    todayDirty = true;
+    saveTodayNow(); // The timer lives on today's entry, so it has to exist.
+    store.startBreakTimer(getTodayIso());
+    if (!bridge.hasNotificationPermission()) bridge.requestNotificationPermission();
+  }
+  tickBreakTimer();
 }
 
 export function updateTodayPreview() {
@@ -431,6 +529,8 @@ export function openSheet(dateStr) {
 }
 
 function loadSheetDate(dateStr) {
+  sheetDate = null;
+  tickBreakTimer(); // Show today's break up to now.
   sheetDate = dateStr;
   const existing = sheetEntry();
   sheetType = store.normalizeEntryType(existing?.type);
@@ -616,7 +716,22 @@ export function setupTrackerEvents() {
   // Today's steppers
   fields.todayStart = attachTimeField($('stepper-today-start'), { mode: 'clock', onCommit: onTodayEdit });
   fields.todayEnd = attachTimeField($('stepper-today-end'), { mode: 'clock', onCommit: onTodayEdit });
-  fields.todayBreak = attachTimeField($('stepper-today-break'), { mode: 'duration', onCommit: onTodayEdit });
+  fields.todayBreak = attachTimeField($('stepper-today-break'), {
+    mode: 'duration',
+    onCommit: onTodayEdit,
+    // While the timer runs, ±15 min adds exactly 15 instead of snapping to the grid.
+    snap: () => !store.findRunningBreak()
+  });
+  $('btn-today-break-timer')?.addEventListener('click', toggleBreakTimer);
+  setInterval(tickBreakTimer, 1000);
+  addEventListener('focus', tickBreakTimer);
+  addEventListener('app2:notifperm', () => {
+    notifiedSince = undefined; // Permission may have just been granted: post it now.
+    tickBreakTimer();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') tickBreakTimer();
+  });
 
   $('btn-today-now-start')?.addEventListener('click', () => {
     fields.todayStart?.set(formatCurrentTime());
