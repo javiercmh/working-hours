@@ -1,8 +1,9 @@
-// backup.js — the app's own Backup & restore dialog. The host supplies the system file pickers
+// backup.js — the app's own Backup & restore sheet and restore confirmation. The host supplies the system file pickers
 // (hostSettings.exportData / chooseRestore / applyRestore); hosts without them show their own screen.
 
 export function createBackupDialog({ hostSettings, toast, classes, beforeRestore = () => {} }) {
   let dialog = null;
+  let sheet = null;
 
   const make = (tag, props = {}, ...children) => {
     const element = Object.assign(document.createElement(tag), props);
@@ -27,10 +28,39 @@ export function createBackupDialog({ hostSettings, toast, classes, beforeRestore
     if (!dialog.open) dialog.showModal();
   }
 
+  // Icons are static markup, so innerHTML is safe here.
+  const icon = (path) => make('span', {
+    className: 'backup-icon',
+    innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`
+  });
+
+  function openSheet() {
+    if (!sheet) {
+      const button = (label, className, path, run) => make('button', { type: 'button', className, onclick: run },
+        ...(path ? [icon(path)] : []), label);
+      sheet = make('dialog', { className: classes.sheet },
+        make('div', { className: classes.sheetBody },
+          make('div', { className: classes.handle, ariaHidden: 'true' }),
+          make('div', {},
+            make('h2', { id: 'backup-sheet-title', textContent: 'Backup & restore' }),
+            make('p', { className: 'backup-summary', textContent: 'Save this app’s data to a file, or bring it back from one.' })),
+          button('Export data', 'backup-btn backup-export', 'M12 4v11M8 11l4 4 4-4M5 19h14', exportData),
+          button('Restore from a file', 'backup-btn backup-restore', 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4', chooseRestore),
+          make('p', { className: 'backup-note' },
+            icon('M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z'),
+            make('span', { textContent: 'The file holds personal data, so keep it private. It doesn’t include the app itself, media, sign-ins or permissions.' })),
+          button('Cancel', 'backup-btn backup-cancel', null, () => sheet.close())));
+      sheet.setAttribute('aria-labelledby', 'backup-sheet-title');
+      sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });
+      document.body.append(sheet);
+    }
+    if (!sheet.open) sheet.showModal();
+  }
+
   const failed = (error) => toast(error.message || 'The backup failed.');
 
   async function exportData() {
-    dialog.close();
+    sheet.close();
     try {
       const result = await hostSettings.exportData();
       if (result?.saved) toast('Backup saved.');
@@ -38,7 +68,7 @@ export function createBackupDialog({ hostSettings, toast, classes, beforeRestore
   }
 
   async function chooseRestore() {
-    dialog.close();
+    sheet.close();
     try {
       beforeRestore();
       const result = await hostSettings.chooseRestore();
@@ -54,13 +84,7 @@ export function createBackupDialog({ hostSettings, toast, classes, beforeRestore
   }
 
   return {
-    open() {
-      show('Backup & restore', 'The backup is a JSON file that may contain personal information. Keep it private.', [
-        ['Cancel', 'secondary', () => dialog.close()],
-        ['Restore data', 'secondary', chooseRestore],
-        ['Export data', 'primary', exportData]
-      ]);
-    },
+    open: openSheet,
     // The page reloads after a restore, so its outcome is read once on the next load.
     async report() {
       try {

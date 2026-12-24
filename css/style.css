@@ -1078,6 +1078,40 @@ code {
 }
 .sheet h2 { font-size: 1.05rem; font-weight: 700; }
 
+/* --- Backup & restore sheet (mirrors App²'s native one) --- */
+.backup-sheet h2 { font-size: 1.25rem; }
+.backup-summary { margin-top: 4px; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }
+.backup-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.backup-export { margin-top: 4px; background: var(--accent); color: var(--on-accent); }
+.backup-restore { margin-top: -4px; border-color: var(--field-border); color: var(--accent); }
+.backup-cancel { margin-top: -4px; color: var(--muted); }
+.backup-icon { display: flex; flex: none; }
+.backup-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.backup-note {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--tint);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 /* --- Toast --- */
 .toast {
   position: fixed;

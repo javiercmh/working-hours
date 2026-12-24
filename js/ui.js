@@ -1546,7 +1546,10 @@ function bindHostListeners() {
   });
   const backup = createBackupDialog({
     hostSettings: bridge.hostSettings, toast, beforeRestore: flushSave,
-    classes: { dialog: 'confirm-dialog', body: 'confirm-inner', actions: 'row', primary: 'btn btn-primary', secondary: 'btn btn-ghost', danger: 'btn btn-danger' }
+    classes: {
+      sheet: 'sheet backup-sheet', sheetBody: 'sheet-inner', handle: 'sheet-handle',
+      dialog: 'confirm-dialog', body: 'confirm-inner', actions: 'row', secondary: 'btn btn-ghost', danger: 'btn btn-danger'
+    }
   });
   if (bridge.hostSettings.available) backup.report();
   $('btn-host-backup')?.addEventListener('click', () => {
