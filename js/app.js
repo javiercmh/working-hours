@@ -4,6 +4,7 @@
 import * as store from './store.js';
 import * as bridge from './bridge.js';
 import * as ui from './ui.js';
+import { installBack, openDialogs, cancelDialog } from './back.js';
 
 // --- Tab Navigation ---
 
@@ -76,6 +77,19 @@ function initAutosaveFlushes() {
   });
 }
 
+// Android Back closes the topmost dialog (an edited shift asks first), then returns to Today.
+function initBack() {
+  const away = () => !document.getElementById('pane-today').classList.contains('active');
+  installBack({
+    isOpen: () => openDialogs().length > 0 || away(),
+    closeTop() {
+      const dialog = openDialogs().at(-1);
+      if (dialog) cancelDialog(dialog);
+      else switchTab('today');
+    }
+  });
+}
+
 // --- Boot ---
 
 store.loadSettings();
@@ -83,6 +97,7 @@ ui.applyTheme(store.settings.theme || 'auto');
 store.loadEntries();
 
 initTabs();
+initBack();
 initKeyboardHandling();
 initAutosaveFlushes();
 
