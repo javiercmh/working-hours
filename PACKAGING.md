@@ -123,13 +123,15 @@ App² exposes a unified `@JavascriptInterface` bridge object aliased as `window.
 
 ### 3.4. Scheduled Notification Reliability
 
-`scheduleNotification` is backed by exact `AlarmManager` alarms, and the host persists pending alarms
-so they are re-armed after exact access is granted, reboot, app update, and app startup. Listen for
-`app2:alarmperm` (`event.detail.granted`) or re-check access when the page resumes. A schedule request
-returns `false` and creates no alarm while exact access is missing:
+`scheduleNotification` is backed by exact `AlarmManager` alarms while the app holds exact access, and
+the host persists pending alarms so they are re-armed after exact access is granted, reboot, app update, and app startup. Listen for
+`app2:alarmperm` (`event.detail.granted`) or re-check access when the page resumes. Without exact
+access, host level 17 delivers approximately (up to an hour late, or more under battery restrictions) and older
+hosts return `false`.
+Working Hours needs the exact time, so it schedules only while `canScheduleExactNotifications()` is true:
 
 1. **Exact access is user controlled on API 31+.** Call `requestExactNotificationPermission()` only
-   after an explicit user action. Do not create an approximate duplicate when access is missing.
+   after an explicit user action. Do not schedule while access is missing.
    API 26-30 supports exact scheduling without special access.
 2. **Notification permission is checked at fire time.** An alarm armed while notifications were
    allowed silently posts nothing if the user revokes permission later.

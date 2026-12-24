@@ -24,7 +24,8 @@
     "data/settings.json",
     "README.md",
     "LICENSE",
-    "icon.png"
+    "icon.png",
+    "icon-notification.png"
   ],
   "app2Update": {
     "appId": "com.wynh.workinghours",
@@ -48,7 +49,8 @@
       "PACKAGING.md",
       "README.md",
       "LICENSE",
-      "icon.png"
+      "icon.png",
+      "icon-notification.png"
     ],
     "seedFiles": [
       "data/entries.json",
@@ -60,6 +62,12 @@
       "src": "icon.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "icon-notification.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "monochrome"
     }
   ]
 }
