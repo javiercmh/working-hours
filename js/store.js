@@ -353,29 +353,56 @@ function previousShift(date) {
   return found;
 }
 
-/**
- * Warnings for one day, as short sentences. They are hints only: nothing is
- * blocked, capped or changed in the balance.
- */
-export function checkLimits(entry) {
-  if (!entry?.date || isFullLeave(entry)) return [];
+// The daily maximum and break rules, from a day's times alone.
+function timeIssues(startTime, endTime, breakTime) {
   const issues = [];
-  const start = timeToMinutes(entry.startTime);
-  const brk = timeToMinutes(entry.breakTime);
-  const net = calcNetMinutes(entry.startTime, entry.endTime, entry.breakTime);
+  const start = timeToMinutes(startTime);
+  const brk = timeToMinutes(breakTime);
+  const net = calcNetMinutes(startTime, endTime, breakTime);
 
   const max = timeToMinutes(settings.maxDailyTime);
   if (settings.maxDailyEnabled && max > 0 && net > max) {
     const latestEnd = minutesToTime((start + brk + max) % (24 * 60));
-    issues.push(`Over the ${minutesToTime(max)} daily maximum · end by ${latestEnd}`);
+    issues.push({
+      short: `Over ${minutesToTime(max)}`,
+      text: `Over the ${minutesToTime(max)} daily maximum · end by ${latestEnd}`
+    });
   }
 
   if (settings.breakCheckEnabled) {
     const rule = BREAK_RULES.find((r) => net > r.over);
     if (rule && brk < rule.needed) {
-      issues.push(`Over ${minutesToTime(rule.over)} of work needs a ${rule.needed} min break`);
+      issues.push({
+        short: `Break under ${rule.needed} min`,
+        text: `Over ${minutesToTime(rule.over)} of work needs a ${rule.needed} min break`
+      });
     }
   }
+
+  return issues;
+}
+
+/** Warnings for the default day in Settings. Rest between days needs real dates, so it is left out. */
+export function checkDefaultTimes() {
+  return timeIssues(settings.defaultStartTime, settings.defaultEndTime, settings.defaultBreakTime)
+    .map((issue) => issue.text);
+}
+
+/** A warning when the daily target itself is above the daily maximum. */
+export function checkDailyTarget() {
+  const max = timeToMinutes(settings.maxDailyTime);
+  if (!settings.maxDailyEnabled || max <= 0 || timeToMinutes(settings.dailyTargetTime) <= max) return [];
+  return [`Your target is over the ${minutesToTime(max)} daily maximum`];
+}
+
+/**
+ * One day's limit problems: `text` for the editors, `short` for a Dashboard row.
+ * They are hints only: nothing is blocked, capped or changed in the balance.
+ */
+export function limitIssues(entry) {
+  if (!entry?.date || isFullLeave(entry)) return [];
+  const issues = timeIssues(entry.startTime, entry.endTime, entry.breakTime);
+  const start = timeToMinutes(entry.startTime);
 
   const minRest = timeToMinutes(settings.minRestTime);
   const previous = settings.restCheckEnabled && minRest > 0 ? previousShift(entry.date) : null;
@@ -388,7 +415,10 @@ export function checkLimits(entry) {
       const from = localIso(earliest) === entry.date
         ? ` · start from ${minutesToTime(earliest.getHours() * 60 + earliest.getMinutes())}`
         : '';
-      issues.push(`Only ${minutesToTime(rest)} rest since your last shift${from}`);
+      issues.push({
+        short: `Rest under ${minutesToTime(minRest)}`,
+        text: `Only ${minutesToTime(rest)} rest since your last shift${from}`
+      });
     }
   }
 

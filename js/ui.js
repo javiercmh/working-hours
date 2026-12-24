@@ -433,7 +433,10 @@ function renderSplit(id, split) {
 
 function renderLimits(box, entry) {
   if (!box) return;
-  const issues = store.checkLimits(entry);
+  showWarnings(box, store.limitIssues(entry).map((issue) => issue.text));
+}
+
+function showWarnings(box, issues) {
   box.hidden = !issues.length;
   box.replaceChildren(...issues.map((text) => {
     const line = document.createElement('p');
@@ -849,7 +852,7 @@ export function setupTrackerEvents() {
   });
 }
 
-// --- End-of-Day Reminder ---
+// --- Reminders ---
 
 /**
  * Re-arms the reminder from today's logged entry. Cheap and idempotent, so it runs
@@ -858,113 +861,63 @@ export function setupTrackerEvents() {
 export function syncReminder() {
   bridge.cancelScheduledNotification(REMINDER_ID);
 
-  const entry = store.findEntryByDate(getTodayIso());
-  const lead = parseInt(store.settings.reminderLeadMinutes, 10) || 0;
-  let scheduledAt = null;
-  let scheduleFailed = false;
+  const allowed = bridge.hasNotificationPermission() && bridge.schedulesExactly();
+  renderPermissionRow();
+  $('reminder-list').hidden = !allowed;
+  const on = !!store.settings.reminderEnabled;
+  $('end-reminder').querySelector('.reminder-lead').hidden = !on;
 
-  if (store.settings.reminderEnabled && entry && bridge.hasNotificationPermission() && bridge.schedulesExactly()) {
+  let status = 'Off';
+  if (allowed && on) {
+    const entry = store.findEntryByDate(getTodayIso());
+    const lead = parseInt(store.settings.reminderLeadMinutes, 10) || 0;
     const at = store.reminderTimestamp(entry, lead);
-    if (at && at > Date.now()) {
-      const body = lead > 0
-        ? `${lead} min left — your day ends at ${entry.endTime}.`
-        : `Your day ends now (${entry.endTime}).`;
-      if (bridge.scheduleNotification(REMINDER_ID, at, 'Working Hours', body)) scheduledAt = at;
-      else scheduleFailed = true;
+    const body = lead > 0
+      ? `${lead} min left — your day ends at ${entry?.endTime}.`
+      : `Your day ends now (${entry?.endTime}).`;
+
+    if (!entry) status = 'Set once today is logged';
+    else if (store.isFullLeave(entry)) status = 'No reminder on a day off';
+    else if (!at || at <= Date.now()) status = 'Today\'s time has passed';
+    else if (!bridge.scheduleNotification(REMINDER_ID, at, 'Working Hours', body)) status = 'Could not be scheduled';
+    else {
+      const when = new Date(at);
+      // An overnight shift ends tomorrow.
+      const day = when.getDate() === new Date().getDate() ? 'Today' : 'Tomorrow';
+      status = `${day} at ${store.minutesToTime(when.getHours() * 60 + when.getMinutes())}`;
     }
   }
-
-  renderNotificationPermission();
-  renderExactAlarmPermission();
-  updateReminderHint(scheduledAt, scheduleFailed);
-  return scheduledAt;
+  $('end-reminder-status').textContent = status;
 }
 
-function renderExactAlarmPermission() {
-  const row = $('reminder-alarm-row');
-  if (!row) return;
-  const supported = bridge.canScheduleWhileClosed;
-  const granted = bridge.schedulesExactly();
-  row.classList.toggle('granted', granted);
-  const label = $('reminder-alarm-label');
-  if (label) label.textContent = !supported ? 'Precise alarms unavailable here' : granted ? 'Precise alarms allowed' : 'Precise alarm access needed';
-  const detail = $('reminder-alarm-detail');
-  if (detail) {
-    detail.hidden = !supported || granted;
-    detail.textContent = 'Android needs Alarms & reminders access before this reminder can be scheduled.';
-  }
-  const button = $('btn-reminder-alarm-perm');
-  if (button) button.hidden = !supported || granted;
-}
+// One row for both permissions: it asks for the first one still missing.
+function renderPermissionRow() {
+  const notify = bridge.hasNotificationPermission();
+  const granted = notify && bridge.schedulesExactly();
+  let label = 'Turn on reminders';
+  let detail = 'Needs notifications and precise alarms.';
+  let button = 'Allow';
 
-function renderNotificationPermission() {
-  const row = $('reminder-perm-row');
-  if (!row) return;
-
-  const granted = bridge.hasNotificationPermission();
-  row.classList.toggle('granted', granted);
-
-  const label = $('reminder-perm-label');
-  if (label) label.textContent = granted ? 'Notifications allowed' : 'Notifications not allowed';
-
-  const detail = $('reminder-perm-detail');
-  if (detail) {
-    detail.hidden = granted;
-    detail.textContent = notifPromptRefused
-      ? 'Denied — turn them on in Android settings.'
-      : 'Reminders can\'t be delivered until you allow them.';
+  if (granted) {
+    label = 'Notifications allowed';
+    detail = 'Including precise alarms';
+    button = '';
+  } else if (!bridge.canScheduleWhileClosed) {
+    label = 'Reminders unavailable here';
+    detail = 'They need precise alarms, which this browser doesn\'t have.';
+    button = '';
+  } else if (notify) {
+    detail = 'Notifications are on. Now allow precise alarms.';
+  } else if (notifPromptRefused) {
+    detail = 'Notifications were denied. Turn them on in Android settings.';
+    button = bridge.canOpenNotificationSettings ? 'Settings' : '';
   }
 
-  const allowBtn = $('btn-reminder-perm');
-  if (allowBtn) allowBtn.hidden = granted || notifPromptRefused;
-
-  const settingsBtn = $('btn-reminder-perm-settings');
-  if (settingsBtn) settingsBtn.hidden = granted || !bridge.canOpenNotificationSettings;
-}
-
-function updateReminderHint(scheduledAt, scheduleFailed = false) {
-  const hint = $('reminder-hint');
-  const group = $('reminder-lead-group');
-  if (group) group.hidden = !store.settings.reminderEnabled;
-  if (!hint) return;
-
-  if (!store.settings.reminderEnabled) {
-    hint.textContent = 'Reminder off.';
-    return;
-  }
-  if (!bridge.hasNotificationPermission()) {
-    hint.textContent = 'Reminder paused until notifications are allowed.';
-    return;
-  }
-  if (bridge.canScheduleWhileClosed && !bridge.schedulesExactly()) {
-    hint.textContent = 'Reminder paused until precise alarm access is allowed.';
-    return;
-  }
-
-  const entry = store.findEntryByDate(getTodayIso());
-  if (!entry) {
-    hint.textContent = 'Today isn\'t logged yet — the reminder is set as soon as you log it.';
-    return;
-  }
-  if (store.isFullLeave(entry)) {
-    const label = { holiday: 'a holiday', sick: 'a sick day', timeoff: 'time off' }[entry.type] || 'a day off';
-    hint.textContent = `Today is marked as ${label} — no reminder scheduled.`;
-    return;
-  }
-  if (scheduleFailed) {
-    hint.textContent = 'Reminder could not be scheduled. Check notification and precise alarm access.';
-    return;
-  }
-  if (!scheduledAt) {
-    hint.textContent = 'Today\'s reminder time has already passed.';
-    return;
-  }
-
-  const at = new Date(scheduledAt);
-  const clock = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  hint.textContent = bridge.canScheduleWhileClosed
-    ? `Today: precise reminder scheduled for ${clock}.`
-    : `Today: notification at ${clock} — only while the app stays open (no native scheduler here).`;
+  $('reminder-perm-row').classList.toggle('granted', granted);
+  $('reminder-perm-label').textContent = label;
+  $('reminder-perm-detail').textContent = detail;
+  $('btn-reminder-perm').textContent = button;
+  $('btn-reminder-perm').hidden = !button;
 }
 
 // --- Dashboard Pane ---
@@ -1167,6 +1120,18 @@ function createShiftRow(entry, { planned = false } = {}) {
 
   main.appendChild(headerRow);
   main.appendChild(timesRow);
+
+  const issues = store.limitIssues(entry);
+  if (issues.length) {
+    const limitRow = document.createElement('div');
+    limitRow.className = 'entry-limits';
+    limitRow.append(...issues.map((issue) => {
+      const mark = document.createElement('span');
+      mark.textContent = `⚠ ${issue.short}`;
+      return mark;
+    }));
+    main.appendChild(limitRow);
+  }
   open.appendChild(main);
 
   const side = document.createElement('div');
@@ -1217,12 +1182,17 @@ function renderLimitSettings() {
   });
   fields.maxDaily?.set(store.settings.maxDailyTime);
   fields.minRest?.set(store.settings.minRestTime);
+  renderSettingsWarnings();
+}
+
+function renderSettingsWarnings() {
+  showWarnings($('target-limits'), store.checkDailyTarget());
+  showWarnings($('default-limits'), store.checkDefaultTimes());
 }
 
 export function initSettings() {
   fields.settingTarget?.set(store.settings.dailyTargetTime || '08:00');
-  const reminderToggle = $('setting-reminder-enabled');
-  if (reminderToggle) reminderToggle.checked = !!store.settings.reminderEnabled;
+  $('setting-reminder-enabled').checked = !!store.settings.reminderEnabled;
   fields.reminderLead?.set(store.minutesToTime(parseInt(store.settings.reminderLeadMinutes, 10) || 0));
   syncReminder();
   fields.settingStart?.set(store.settings.defaultStartTime || '08:30');
@@ -1241,6 +1211,7 @@ export function setupSettingsEvents() {
     mode: 'duration',
     onCommit: (value) => {
       store.updateSetting('dailyTargetTime', value);
+      renderSettingsWarnings();
       updateTodayPreview();
       updateSheetPreview();
       renderOverhours();
@@ -1251,15 +1222,24 @@ export function setupSettingsEvents() {
 
   fields.settingStart = attachTimeField($('stepper-setting-start'), {
     mode: 'clock',
-    onCommit: (value) => store.updateSetting('defaultStartTime', value)
+    onCommit: (value) => {
+      store.updateSetting('defaultStartTime', value);
+      renderSettingsWarnings();
+    }
   });
   fields.settingEnd = attachTimeField($('stepper-setting-end'), {
     mode: 'clock',
-    onCommit: (value) => store.updateSetting('defaultEndTime', value)
+    onCommit: (value) => {
+      store.updateSetting('defaultEndTime', value);
+      renderSettingsWarnings();
+    }
   });
   fields.settingBreak = attachTimeField($('stepper-setting-break'), {
     mode: 'duration',
-    onCommit: (value) => store.updateSetting('defaultBreakTime', value)
+    onCommit: (value) => {
+      store.updateSetting('defaultBreakTime', value);
+      renderSettingsWarnings();
+    }
   });
 
   // --- Working time limits ---
@@ -1291,7 +1271,7 @@ export function setupSettingsEvents() {
     }
   });
 
-  // --- End-of-day reminder ---
+  // --- Reminders ---
   fields.reminderLead = attachTimeField($('stepper-reminder-lead'), {
     mode: 'duration',
     step: 5,
@@ -1305,31 +1285,23 @@ export function setupSettingsEvents() {
   const reminderToggle = $('setting-reminder-enabled');
   reminderToggle?.addEventListener('change', () => {
     store.updateSetting('reminderEnabled', reminderToggle.checked);
-    if (reminderToggle.checked && !bridge.hasNotificationPermission()) {
-      // Android answers asynchronously via the app2:notifperm event.
-      bridge.requestNotificationPermission();
-    }
     syncReminder();
     toast(reminderToggle.checked ? 'Reminder on' : 'Reminder off');
   });
 
   $('btn-reminder-perm')?.addEventListener('click', () => {
-    bridge.requestNotificationPermission();
+    if (bridge.hasNotificationPermission()) bridge.requestExactNotificationPermission();
+    else if (notifPromptRefused) bridge.openNotificationSettings();
+    else bridge.requestNotificationPermission();
     syncReminder();
   });
-
-  $('btn-reminder-perm-settings')?.addEventListener('click', () => {
-    bridge.openNotificationSettings();
-  });
-
-  $('btn-reminder-alarm-perm')?.addEventListener('click', () => bridge.requestExactNotificationPermission());
 
   addEventListener('app2:alarmperm', () => syncReminder());
 
   addEventListener('app2:notifperm', (e) => {
     if (!e.detail?.granted) {
       notifPromptRefused = true;
-      if (store.settings.reminderEnabled) toast('Notifications not allowed');
+      toast('Notifications not allowed');
     } else {
       notifPromptRefused = false;
     }
@@ -1447,8 +1419,7 @@ function bindHostListeners() {
     bridge.updates.open().catch((err) => toast(err.message));
   });
   const syncAll = () => {
-    renderNotificationPermission();
-    renderExactAlarmPermission();
+    syncReminder();
     refreshHostSettings();
   };
   window.addEventListener('app2:settings', syncAll);

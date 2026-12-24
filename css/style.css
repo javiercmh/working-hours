@@ -754,6 +754,16 @@ code {
   font-weight: 700;
 }
 
+.entry-limits { display: flex; flex-wrap: wrap; gap: 4px; }
+.entry-limits span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
 .entry-side {
   display: flex;
   align-items: center;
@@ -829,6 +839,15 @@ code {
   min-height: 44px;
 }
 .switch-row .field-label { margin-bottom: 0; }
+.switch-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+/* --- Reminders --- */
+.reminder-item { display: flex; flex-direction: column; gap: 8px; }
+.reminder-lead { display: flex; align-items: center; gap: 10px; }
+.reminder-lead[hidden] { display: none; }
+.reminder-lead .stepper { flex: 1; min-width: 0; min-height: 44px; grid-template-columns: 42px minmax(0, 1fr) 42px; }
+/* Too narrow for both words beside the stepper: "before" alone still reads. */
+@media (max-width: 359px) { .reminder-lead > span:first-child { display: none; } }
 .switch {
   appearance: none;
   -webkit-appearance: none;

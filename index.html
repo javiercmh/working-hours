@@ -197,6 +197,7 @@
           <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="setting-target-time" value="08:00">
           <button type="button" class="stepper-btn" data-delta="1" aria-label="Target 15 minutes longer">+</button>
         </div>
+        <div id="target-limits" class="limit-warnings" role="status" hidden></div>
       </div>
 
       <div class="form-group">
@@ -242,6 +243,7 @@
           <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="setting-break-time" value="00:30">
           <button type="button" class="stepper-btn" data-delta="1" aria-label="Default break 15 minutes longer">+</button>
         </div>
+        <div id="default-limits" class="limit-warnings" role="status" hidden></div>
       </div>
     </div>
 
@@ -280,42 +282,36 @@
       <p class="muted-small">Preset to German law (ArbZG). Warnings only, nothing is blocked.</p>
     </div>
 
-    <!-- End-of-Day Reminder -->
+    <!-- Reminders: shown once notifications and precise alarms are both allowed -->
     <div class="card">
-      <h2>End-of-Day Reminder</h2>
+      <h2>Reminders</h2>
 
       <div class="perm-row" id="reminder-perm-row">
         <span class="perm-dot" aria-hidden="true"></span>
         <div class="perm-text">
-          <span class="perm-label" id="reminder-perm-label">Notifications allowed</span>
-          <span class="muted-small" id="reminder-perm-detail" hidden></span>
+          <span class="perm-label" id="reminder-perm-label">Checking permissions…</span>
+          <span class="muted-small" id="reminder-perm-detail"></span>
         </div>
         <button type="button" id="btn-reminder-perm" class="btn btn-ghost btn-mini" hidden>Allow</button>
       </div>
-      <button type="button" id="btn-reminder-perm-settings" class="link-btn link-btn-right" hidden>Open Android settings</button>
-      <div class="perm-row" id="reminder-alarm-row">
-        <span class="perm-dot" aria-hidden="true"></span>
-        <div class="perm-text">
-          <span class="perm-label" id="reminder-alarm-label">Checking precise alarm access…</span>
-          <span class="muted-small" id="reminder-alarm-detail" hidden></span>
-        </div>
-        <button type="button" id="btn-reminder-alarm-perm" class="btn btn-ghost btn-mini" hidden>Enable</button>
-      </div>
 
-      <label class="switch-row" for="setting-reminder-enabled">
-        <span class="field-label">Notify me before my end time</span>
-        <input type="checkbox" id="setting-reminder-enabled" class="switch">
-      </label>
-
-      <div class="form-group" id="reminder-lead-group">
-        <label for="setting-reminder-lead" class="field-label">How long before</label>
-        <div class="stepper" id="stepper-reminder-lead" data-mode="duration" data-step="5">
-          <button type="button" class="stepper-btn" data-delta="-1" aria-label="Remind 5 minutes later">−</button>
-          <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="setting-reminder-lead" value="00:15">
-          <button type="button" class="stepper-btn" data-delta="1" aria-label="Remind 5 minutes earlier">+</button>
+      <div id="reminder-list" hidden>
+      <div class="reminder-item" id="end-reminder">
+        <label class="switch-row" for="setting-reminder-enabled">
+          <span class="switch-text"><span class="field-label" id="end-reminder-label">End of day</span><span class="muted-small" id="end-reminder-status"></span></span>
+          <input type="checkbox" id="setting-reminder-enabled" class="switch">
+        </label>
+        <div class="reminder-lead">
+          <span class="muted-small">Remind me</span>
+          <div class="stepper" id="stepper-reminder-lead" data-mode="duration" data-step="5">
+            <button type="button" class="stepper-btn" data-delta="-1" aria-label="End of day reminder 5 minutes later">−</button>
+            <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="setting-reminder-lead" value="00:15" aria-label="End of day reminder: time before">
+            <button type="button" class="stepper-btn" data-delta="1" aria-label="End of day reminder 5 minutes earlier">+</button>
+          </div>
+          <span class="muted-small">before</span>
         </div>
       </div>
-      <p id="reminder-hint" class="muted-small"></p>
+      </div>
     </div>
 
     <!-- Appearance: theme mode + accent -->
