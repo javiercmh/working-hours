@@ -26,4 +26,4 @@ See [AGENTS.md](AGENTS.md) for app behavior and [PACKAGING.md](PACKAGING.md) for
 
 ## License and origin
 
-MIT; see [LICENSE](LICENSE). Extracted from `examples/working_hours/` in App². The icon is cropped from an outside image; its original source and redistribution licence are unknown. The MIT licence does not establish rights to that image.
+MIT; see [LICENSE](LICENSE). Extracted from `examples/working_hours/` in App². The icon was drawn for this app and is covered by the same licence.
