@@ -856,6 +856,7 @@ export function setupTrackerEvents() {
     closeSheet({ force: true });
     if (removed) {
       toast('Entry deleted', 'Undo', () => {
+        flushSave(); // A pending Today save must not run after the restore.
         store.restoreEntry(removed.entry, removed.index);
         store.adjustStartingBalance(-carried);
         syncReminder();
@@ -868,11 +869,12 @@ export function setupTrackerEvents() {
 
 /**
  * Confirms deleting one day. Resolves the minutes to move into the starting balance (0 lets
- * the total change), or null when cancelled. A day that adds nothing is not asked about.
+ * the total change), or null when cancelled. A day that adds nothing is not asked about, and
+ * neither is today: it is usually deleted to be logged again, so its hours never stay.
  */
 async function confirmDayDelete(entry) {
   const minutes = store.countedOvertimeMinutes([entry]);
-  if (!minutes) return 0;
+  if (!minutes || entry.date === getTodayIso()) return 0;
 
   const { totalMins } = store.calcTotalOvertime();
   const confirmed = await askConfirm(`Delete ${formatDate(entry.date, true)}?`, {
@@ -891,8 +893,8 @@ async function confirmDayDelete(entry) {
 const dayCount = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 /**
- * Asks which entries to delete: everything up to a date, or all of them. Resolves
- * `{ list, all, carried }`, or null when cancelled, Esc, Android back or a backdrop tap.
+ * Asks which entries to delete: everything up to a date, or all but today's. Resolves
+ * `{ list, carried }`, or null when cancelled, Esc, Android back or a backdrop tap.
  */
 function askDeleteEntries() {
   const dialog = $('delete-dialog');
@@ -902,19 +904,27 @@ function askDeleteEntries() {
   const segments = [...document.querySelectorAll('#delete-scope .segment')];
   let all = false;
 
-  // Today and planned days are not old, so "up to" ends yesterday; it starts at last month's end.
+  // Today's entry is never deleted here, so "up to" ends yesterday; it starts at last month's end.
   const now = new Date();
   const lastMonthEnd = store.localIso(new Date(now.getFullYear(), now.getMonth(), 0));
   input.max = getYesterdayIso();
   input.value = lastMonthEnd;
   keep.checked = true;
 
-  const selection = () => (all ? [...store.entries] : store.entries.filter((e) => e.date <= input.value));
+  // The field is never rewritten: that would break a date while it is being typed. A date
+  // that is missing or later than yesterday selects nothing.
+  const validDate = () => !!input.value && input.value <= input.max;
+  const selection = () => {
+    if (all) return store.entries.filter((e) => e.date !== getTodayIso());
+    return validDate() ? store.entries.filter((e) => e.date <= input.value) : [];
+  };
 
   const render = () => {
     const list = selection();
     const minutes = store.countedOvertimeMinutes(list);
     const open = list.filter((e) => !e.transferred && !store.isPlanned(e)).length;
+    const planned = list.filter((e) => store.isPlanned(e)).length;
+    const todayStays = all && !!store.findEntryByDate(getTodayIso());
     const { totalMins } = store.calcTotalOvertime();
 
     segments.forEach((seg) => {
@@ -923,10 +933,16 @@ function askDeleteEntries() {
       seg.setAttribute('aria-checked', String(active));
     });
     $('delete-until').hidden = all;
-    $('delete-date-text').textContent = formatDate(input.value, true);
-    $('delete-count').textContent = list.length
-      ? `${dayCount(list.length)} will be deleted. This cannot be undone.`
-      : all ? 'Nothing logged yet.' : 'No days up to this date.';
+    $('delete-date-text').textContent = input.value ? formatDate(input.value, true) : 'Pick a date';
+    let summary;
+    if (list.length) {
+      summary = `${dayCount(list.length)}${planned ? ` (${planned} planned)` : ''} will be deleted. This cannot be undone.`;
+    } else if (all) {
+      summary = 'Nothing to delete.';
+    } else {
+      summary = validDate() ? 'No days up to this date.' : 'Pick a date before today.';
+    }
+    $('delete-count').textContent = todayStays ? `${summary} Today stays.` : summary;
     $('delete-warning').textContent = `\u26a0 ${open} of them not yet in Excel`;
     $('delete-warning').hidden = !open;
     $('delete-balance').hidden = !minutes;
@@ -944,12 +960,7 @@ function askDeleteEntries() {
   input.onclick = () => {
     try { input.showPicker?.(); } catch (_) {}
   };
-  input.onchange = () => {
-    // Typed input can pass `max`, and a cleared field has no date at all.
-    if (!input.value) input.value = lastMonthEnd;
-    if (input.value > input.max) input.value = input.max;
-    render();
-  };
+  input.onchange = render;
   keep.onchange = render;
   render();
 
@@ -958,7 +969,7 @@ function askDeleteEntries() {
       const list = selection();
       const carried = keep.checked ? store.countedOvertimeMinutes(list) : 0;
       dialog.close();
-      resolve(confirmed ? { list, all, carried } : null);
+      resolve(confirmed ? { list, carried } : null);
     };
     ok.onclick = () => finish(true);
     $('btn-delete-cancel').onclick = () => finish(false);
@@ -1090,9 +1101,13 @@ function initStartingBalance() {
 
   startingInput.value = store.settings.initialOvertime || '+00:00';
   startingInput.onchange = () => {
-    let val = startingInput.value.trim();
-    if (!val) val = '+00:00';
-    if (!val.startsWith('+') && !val.startsWith('-')) val = `+${val}`;
+    const minutes = store.parseBalance(startingInput.value);
+    if (minutes === null) {
+      startingInput.value = store.settings.initialOvertime || '+00:00';
+      toast('Use HH:MM, e.g. -02:15');
+      return;
+    }
+    const val = store.minutesToTime(minutes, true);
     store.updateSetting('initialOvertime', val);
     startingInput.value = val;
     renderOverhours();
@@ -1489,7 +1504,7 @@ export function setupSettingsEvents() {
     syncReminder();
     initTodayEditor();
     renderDashboard();
-    toast(choice.all ? 'All entries deleted' : `${dayCount(choice.list.length)} deleted`);
+    toast(`${dayCount(choice.list.length)} deleted`);
   });
 }
 

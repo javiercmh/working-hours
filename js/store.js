@@ -305,6 +305,19 @@ export function countedOvertimeMinutes(list, today = localIso()) {
   );
 }
 
+/**
+ * Reads a typed balance such as "14", "+14:30" or "-02:15" into minutes. A bare number is
+ * hours and an empty field is zero. Returns null for anything else.
+ */
+export function parseBalance(text) {
+  const clean = String(text).trim().replace('\u2212', '-');
+  if (!clean) return 0;
+  const match = /^([+-])?(\d+)(?::([0-5]\d))?$/.exec(clean);
+  if (!match) return null;
+  const minutes = Number(match[2]) * 60 + Number(match[3] || 0);
+  return match[1] === '-' ? -minutes : minutes;
+}
+
 /** Moves the starting balance, so that deleted days can stay part of the total. */
 export function adjustStartingBalance(minutes) {
   updateSetting('initialOvertime', minutesToTime(timeToMinutes(settings.initialOvertime) + minutes, true));
@@ -597,7 +610,9 @@ export function removeEntry(id) {
   return { entry: removed, index };
 }
 
+/** Puts a deleted entry back. It replaces whatever was logged for that day in the meantime. */
 export function restoreEntry(entry, index) {
+  entries = entries.filter((e) => e.date !== entry.date);
   entries.splice(index, 0, entry);
   saveEntries();
 }
