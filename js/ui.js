@@ -431,6 +431,17 @@ function renderSplit(id, split) {
   });
 }
 
+function renderLimits(box, entry) {
+  if (!box) return;
+  const issues = store.checkLimits(entry);
+  box.hidden = !issues.length;
+  box.replaceChildren(...issues.map((text) => {
+    const line = document.createElement('p');
+    line.textContent = text;
+    return line;
+  }));
+}
+
 function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, netEl, overtimeEl, overnightEl, hintEl, prefix, leaveBadgeEl, leaveTextEl }) {
   const netMins = store.calcNetMinutes(start, end, brk);
   const workingDay = store.isWorkingDay(date);
@@ -444,6 +455,8 @@ function renderPreview({ date, type = 'work', halfDay = false, start, end, brk, 
   }
   if (overnightEl) overnightEl.hidden = !store.isOvernight(start, end);
   if (hintEl) hintEl.hidden = workingDay;
+
+  renderLimits($(`${prefix}-limits`), { date, type, halfDay, startTime: start, endTime: end, breakTime: brk });
 
   // Holiday and time off show the day as a bar instead of the net/overtime rows.
   const entry = { date, type, halfDay, startTime: start, endTime: end, breakTime: brk };
@@ -1188,6 +1201,24 @@ export function setupDashboardEvents() {
 
 // --- Settings Pane ---
 
+const LIMIT_SWITCHES = {
+  'setting-max-enabled': { key: 'maxDailyEnabled', group: 'max-daily-group' },
+  'setting-break-check': { key: 'breakCheckEnabled' },
+  'setting-rest-enabled': { key: 'restCheckEnabled', group: 'min-rest-group' }
+};
+
+// A switched-off limit hides its stepper.
+function renderLimitSettings() {
+  Object.entries(LIMIT_SWITCHES).forEach(([id, { key, group }]) => {
+    const on = !!store.settings[key];
+    const toggle = $(id);
+    if (toggle) toggle.checked = on;
+    if (group && $(group)) $(group).hidden = !on;
+  });
+  fields.maxDaily?.set(store.settings.maxDailyTime);
+  fields.minRest?.set(store.settings.minRestTime);
+}
+
 export function initSettings() {
   fields.settingTarget?.set(store.settings.dailyTargetTime || '08:00');
   const reminderToggle = $('setting-reminder-enabled');
@@ -1199,6 +1230,7 @@ export function initSettings() {
   fields.settingBreak?.set(store.settings.defaultBreakTime || '00:30');
 
   renderWorkingDays();
+  renderLimitSettings();
   renderThemeSegments();
   renderDateFormats();
   applyAccent(store.settings.themeAccent || '#3b82f6');
@@ -1228,6 +1260,35 @@ export function setupSettingsEvents() {
   fields.settingBreak = attachTimeField($('stepper-setting-break'), {
     mode: 'duration',
     onCommit: (value) => store.updateSetting('defaultBreakTime', value)
+  });
+
+  // --- Working time limits ---
+  const refreshLimits = () => {
+    renderLimitSettings();
+    updateTodayPreview();
+    updateSheetPreview();
+  };
+  Object.entries(LIMIT_SWITCHES).forEach(([id, { key }]) => {
+    $(id)?.addEventListener('change', (e) => {
+      store.updateSetting(key, e.target.checked);
+      refreshLimits();
+    });
+  });
+  fields.maxDaily = attachTimeField($('stepper-max-daily'), {
+    mode: 'duration',
+    max: 24 * 60,
+    onCommit: (value) => {
+      store.updateSetting('maxDailyTime', value);
+      refreshLimits();
+    }
+  });
+  fields.minRest = attachTimeField($('stepper-min-rest'), {
+    mode: 'duration',
+    max: 24 * 60,
+    onCommit: (value) => {
+      store.updateSetting('minRestTime', value);
+      refreshLimits();
+    }
   });
 
   // --- End-of-day reminder ---

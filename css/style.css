@@ -984,6 +984,16 @@ code {
 }
 
 .nonworking-hint { margin-top: 6px; }
+.limit-warnings {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+.limit-warnings p + p { margin-top: 4px; }
 
 /* --- Swatches --- */
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }

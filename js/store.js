@@ -17,7 +17,13 @@ export const DEFAULT_SETTINGS = {
   theme: 'auto',
   dateFormat: 'de',
   reminderEnabled: true,
-  reminderLeadMinutes: 15
+  reminderLeadMinutes: 15,
+  // Working time limits, defaulting to the German Working Hours Act (ArbZG §3–§5).
+  maxDailyEnabled: true,
+  maxDailyTime: '10:00',
+  breakCheckEnabled: true,
+  restCheckEnabled: true,
+  minRestTime: '11:00'
 };
 
 // How dates are shown: German 29.12.2026, British 29/12/2026, US 12/29/2026, ISO 2026-12-29.
@@ -321,6 +327,72 @@ export function reminderTimestamp(entry, leadMinutes = 15) {
   at.setMinutes(endMins - (parseInt(leadMinutes, 10) || 0));
   const stamp = at.getTime();
   return isNaN(stamp) ? null : stamp;
+}
+
+// --- Working time limits ---
+
+// ArbZG §4: more than 6 h of work needs 30 min of break, more than 9 h needs 45 min.
+const BREAK_RULES = [
+  { over: 9 * 60, needed: 45 },
+  { over: 6 * 60, needed: 30 }
+];
+
+function shiftInstant(date, minutes) {
+  const [y, m, d] = String(date).split('-').map((n) => parseInt(n, 10));
+  // Wall-clock fields, so a clock change in between is counted as real elapsed time.
+  return new Date(y, m - 1, d, 0, minutes);
+}
+
+/** The latest earlier-dated entry that has working times, or null. */
+function previousShift(date) {
+  let found = null;
+  entries.forEach((e) => {
+    if (e.date >= date || isFullLeave(e) || !e.startTime || !e.endTime) return;
+    if (!found || e.date > found.date) found = e;
+  });
+  return found;
+}
+
+/**
+ * Warnings for one day, as short sentences. They are hints only: nothing is
+ * blocked, capped or changed in the balance.
+ */
+export function checkLimits(entry) {
+  if (!entry?.date || isFullLeave(entry)) return [];
+  const issues = [];
+  const start = timeToMinutes(entry.startTime);
+  const brk = timeToMinutes(entry.breakTime);
+  const net = calcNetMinutes(entry.startTime, entry.endTime, entry.breakTime);
+
+  const max = timeToMinutes(settings.maxDailyTime);
+  if (settings.maxDailyEnabled && max > 0 && net > max) {
+    const latestEnd = minutesToTime((start + brk + max) % (24 * 60));
+    issues.push(`Over the ${minutesToTime(max)} daily maximum · end by ${latestEnd}`);
+  }
+
+  if (settings.breakCheckEnabled) {
+    const rule = BREAK_RULES.find((r) => net > r.over);
+    if (rule && brk < rule.needed) {
+      issues.push(`Over ${minutesToTime(rule.over)} of work needs a ${rule.needed} min break`);
+    }
+  }
+
+  const minRest = timeToMinutes(settings.minRestTime);
+  const previous = settings.restCheckEnabled && minRest > 0 ? previousShift(entry.date) : null;
+  if (previous) {
+    const overnight = isOvernight(previous.startTime, previous.endTime) ? 24 * 60 : 0;
+    const ended = shiftInstant(previous.date, timeToMinutes(previous.endTime) + overnight);
+    const rest = Math.max(0, Math.round((shiftInstant(entry.date, start) - ended) / 60000));
+    if (rest < minRest) {
+      const earliest = new Date(ended.getTime() + minRest * 60000);
+      const from = localIso(earliest) === entry.date
+        ? ` · start from ${minutesToTime(earliest.getHours() * 60 + earliest.getMinutes())}`
+        : '';
+      issues.push(`Only ${minutesToTime(rest)} rest since your last shift${from}`);
+    }
+  }
+
+  return issues;
 }
 
 // --- Entries File Operations (data/entries.json) ---

@@ -21,6 +21,7 @@ This document describes the **Working Hours** application — its features, user
 - **Dashboard & Spreadsheet Transfer**: Central dashboard displaying total overhours balance, an editable carryover overhours field, and a shift feed where **pending** (not yet in Excel) rows are the visually salient ones and transferred rows recede. Includes a pending counter and `Mark all transferred` with Undo. Planned days sit above it under **Upcoming**.
 - **End-of-Day Reminder**: A notification a configurable number of minutes before today's end time (default 15, in 5 min steps). Only scheduled when today is actually logged and both notification permission and exact-alarm access are available. The reminder card offers separate controls for each permission. Android reminders use the host's exact `AlarmManager` scheduler and fail visibly when exact access is missing; browser previews can only use an in-page timer while open.
 - **Theme**: Auto / Light / Dark in Settings (`Auto` follows the system via `prefers-color-scheme`), the date format (German, British, US or ISO), plus the accent color swatches.
+- **Working Time Limits**: Optional warnings in the Today card and the Shift Editor Sheet, preset to the German Working Hours Act (ArbZG) and switched on by default: net work above a daily maximum (`10:00`, §3), a break shorter than 30 min over 6 h or 45 min over 9 h of net work (§4), and less than the minimum rest (`11:00`, §5) since the end of the latest earlier-dated shift (full days off are skipped). Exact limit values are fine. Warnings never block saving, cap hours, deduct breaks or change the balance. Not checked: the 8 h average over 6 months or 24 weeks, the 15 min minimum per break section, more than 6 h without a break (only the total break is stored), and sector or collective-agreement exceptions.
 - **Untracked Days Policy**: Overtime calculations strictly evaluate only explicitly logged shifts plus initial carryover balance. Missing or untracked days are completely ignored (never penalized as -8h) — including non-working days, which only ever count when a shift is actually logged on them.
 - **Working Days**: Settings defines which weekdays are working days (default Mon–Fri). Days that are off have a daily target of `00:00`, so every logged minute on them counts as overtime. The day is decided by the entry's own `date`, so an overnight shift follows the rule of the day it started on.
 - **Streamlined Settings**: Configurable daily target and default times (all as steppers), appearance, and a confirmation-protected "Delete All Entries" button.
@@ -96,7 +97,12 @@ The output visualization strictly tracks and displays these exact core fields in
   "theme": "auto",
   "dateFormat": "de",
   "reminderEnabled": true,
-  "reminderLeadMinutes": 15
+  "reminderLeadMinutes": 15,
+  "maxDailyEnabled": true,
+  "maxDailyTime": "10:00",
+  "breakCheckEnabled": true,
+  "restCheckEnabled": true,
+  "minRestTime": "11:00"
 }
 ```
 
@@ -105,6 +111,7 @@ The output visualization strictly tracks and displays these exact core fields in
 - **`workingDays`**: Weekday indices counted as working days, matching `Date.getDay()` (`0` = Sunday … `6` = Saturday; default `[1, 2, 3, 4, 5]` = Mon–Fri). Any day not listed has a target of `00:00`. An empty array is valid and makes every logged hour overtime.
 - **`reminderLeadMinutes`**: Whole minutes before the end time to notify (number, not `HH:MM`). The Settings stepper edits it as `HH:MM` and converts on commit.
 - **`dateFormat`**: How every date is shown: `"de"` (`Di, 29.12.2026`, default), `"en-GB"` (`Tue, 29/12/2026`), `"en-US"` (`Tue, 12/29/2026`) or `"iso"` (`Tue, 2026-12-29`). German keeps German weekdays; the others use English. Unknown values fall back to `"de"`.
+- **`maxDailyEnabled` / `maxDailyTime`**, **`breakCheckEnabled`**, **`restCheckEnabled` / `minRestTime`**: the working time limit warnings (see §1).
 - **`theme`**: `"auto"` (follow system), `"light"`, or `"dark"`. Applied as `data-theme` on `<html>`; `"auto"` removes the attribute so the CSS `prefers-color-scheme` block decides.
 
 ---

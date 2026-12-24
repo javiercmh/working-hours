@@ -93,6 +93,7 @@
             <div id="today-split-bar" class="split-bar"></div>
           </div>
           <p id="today-nonworking-hint" class="muted-small nonworking-hint" hidden>Non-working day — all hours count as overtime.</p>
+          <div id="today-limits" class="limit-warnings" role="status" hidden></div>
         </div>
       </div>
 
@@ -242,6 +243,41 @@
           <button type="button" class="stepper-btn" data-delta="1" aria-label="Default break 15 minutes longer">+</button>
         </div>
       </div>
+    </div>
+
+    <!-- Working time limits: warnings only -->
+    <div class="card">
+      <h2>Working Time Limits</h2>
+      <label class="switch-row" for="setting-max-enabled">
+        <span class="field-label">Daily maximum</span>
+        <input type="checkbox" id="setting-max-enabled" class="switch">
+      </label>
+      <div class="form-group" id="max-daily-group">
+        <label for="setting-max-daily" class="field-label">Maximum net work time per day</label>
+        <div class="stepper" id="stepper-max-daily" data-mode="duration" data-step="15">
+          <button type="button" class="stepper-btn" data-delta="-1" aria-label="Daily maximum 15 minutes shorter">−</button>
+          <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="setting-max-daily" value="10:00">
+          <button type="button" class="stepper-btn" data-delta="1" aria-label="Daily maximum 15 minutes longer">+</button>
+        </div>
+      </div>
+      <label class="switch-row" for="setting-break-check">
+        <span class="field-label">Check break length</span>
+        <input type="checkbox" id="setting-break-check" class="switch">
+      </label>
+      <p class="muted-small">30 min over 6 hours of work, 45 min over 9 hours.</p>
+      <label class="switch-row" for="setting-rest-enabled">
+        <span class="field-label">Rest between days</span>
+        <input type="checkbox" id="setting-rest-enabled" class="switch">
+      </label>
+      <div class="form-group" id="min-rest-group">
+        <label for="setting-min-rest" class="field-label">Minimum rest after your last shift</label>
+        <div class="stepper" id="stepper-min-rest" data-mode="duration" data-step="15">
+          <button type="button" class="stepper-btn" data-delta="-1" aria-label="Rest 15 minutes shorter">−</button>
+          <input class="stepper-value" type="text" inputmode="numeric" maxlength="5" id="setting-min-rest" value="11:00">
+          <button type="button" class="stepper-btn" data-delta="1" aria-label="Rest 15 minutes longer">+</button>
+        </div>
+      </div>
+      <p class="muted-small">Preset to German law (ArbZG). Warnings only, nothing is blocked.</p>
     </div>
 
     <!-- End-of-Day Reminder -->
@@ -447,6 +483,7 @@
             <div id="sheet-split-bar" class="split-bar"></div>
           </div>
           <p id="sheet-nonworking-hint" class="muted-small nonworking-hint" hidden>Non-working day — all hours count as overtime.</p>
+          <div id="sheet-limits" class="limit-warnings" role="status" hidden></div>
         </div>
       </div>
 
