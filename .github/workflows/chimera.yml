@@ -1,0 +1,51 @@
+name: Android Chimera release
+on:
+  push:
+    tags: ['v*', 'chimera-dev-*']
+permissions:
+  contents: read
+
+jobs:
+  source:
+    if: ${{ (startsWith(github.ref_name, 'v') && vars.APP2_STABLE_SHA != '') || (startsWith(github.ref_name, 'chimera-dev-') && vars.APP2_DEV_SHA != '') }}
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.commit.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: commit
+        run: echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  stable:
+    needs: source
+    if: startsWith(github.ref_name, 'v')
+    permissions:
+      contents: write
+    uses: javiercmh/appapp/.github/workflows/chimera.yml@0c363d63e1e3d5079ebb16dbd7258349472322b4
+    with:
+      app2-revision: ${{ vars.APP2_STABLE_SHA }}
+      subapp-revision: ${{ needs.source.outputs.revision }}
+    secrets:
+      github-keystore: ${{ secrets.CHIMERA_GITHUB_KEYSTORE }}
+      github-store-password: ${{ secrets.CHIMERA_GITHUB_STORE_PASSWORD }}
+      github-key-alias: ${{ secrets.CHIMERA_GITHUB_KEY_ALIAS }}
+      github-key-password: ${{ secrets.CHIMERA_GITHUB_KEY_PASSWORD }}
+      store-keystore: ${{ secrets.CHIMERA_STORE_KEYSTORE }}
+      store-store-password: ${{ secrets.CHIMERA_STORE_STORE_PASSWORD }}
+      store-key-alias: ${{ secrets.CHIMERA_STORE_KEY_ALIAS }}
+      store-key-password: ${{ secrets.CHIMERA_STORE_KEY_PASSWORD }}
+  dev:
+    needs: source
+    if: startsWith(github.ref_name, 'chimera-dev-')
+    permissions:
+      contents: write
+    uses: javiercmh/appapp/.github/workflows/chimera.yml@0c363d63e1e3d5079ebb16dbd7258349472322b4
+    with:
+      app2-revision: ${{ vars.APP2_DEV_SHA }}
+      subapp-revision: ${{ needs.source.outputs.revision }}
+    secrets:
+      github-keystore: ${{ secrets.CHIMERA_DEV_KEYSTORE }}
+      github-store-password: ${{ secrets.CHIMERA_DEV_STORE_PASSWORD }}
+      github-key-alias: ${{ secrets.CHIMERA_DEV_KEY_ALIAS }}
+      github-key-password: ${{ secrets.CHIMERA_DEV_KEY_PASSWORD }}

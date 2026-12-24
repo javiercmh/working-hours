@@ -133,6 +133,10 @@ The output visualization strictly tracks and displays these exact core fields in
 10. **Update `manifest.json`**: Always add newly created files to the `"files"` array in `manifest.json`.
 11. **Bump the Version on Every User-Facing Change**: `manifest.json` `"version"` follows semantic versioning. Bump the **minor** for a new feature (`1.2.0` → `1.3.0`), the **patch** for a fix or polish with no new feature (`1.3.0` → `1.3.1`), and the **major** only for a change that breaks existing saved data (`data/*.json` files the app can no longer read as before). Removing or reworking a rarely used option is not a major change. Docs-only or tooling-only changes don't bump. Release as a separate commit after the change is pushed: only `manifest.json`, message `Release X.Y.Z`.
 
+### Chimera (standalone Android app)
+
+`chimera.json` configures it; the builder is in the App² repository (`./chimera/chimera validate ../working-hours --platform android`). It ships `app2Update.seedDefaults` in place of the `data/` files, so keep them equal to the committed seeds. It requests exact-alarm access (`android.exactAlarms: "request"`) because reminders stay off without it. The APK is signed with this app’s own key (`WORKINGHOURS_RELEASE_*`; on GitHub, the `CHIMERA_GITHUB_*` secrets), and installed copies accept updates only from that key. Tagging `v<version>` on a commit of `main` builds and attaches it, with App² at the repository variable `APP2_STABLE_SHA`.
+
 ### Testing and user data
 
 This repository contains the subapp at its root. Run `python3 dev_server.py` for a local browser preview; it writes real files under `data/`. Use a disposable copy for testing. Android notifications require App².
