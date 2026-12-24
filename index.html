@@ -127,7 +127,7 @@
       <span id="entry-count-chip" class="chip">0 days</span>
     </header>
 
-    <!-- 1. Overhours Total Balance & Carryover Input -->
+    <!-- 1. Overhours Total Balance & Starting Balance Input -->
     <div class="card overhours-card">
       <div class="row-between">
         <span class="overhours-label">Total Overhours Balance</span>
@@ -138,7 +138,7 @@
         <span class="overhours-unit">HH:MM</span>
       </div>
       <div class="overhours-breakdown">
-        <span id="overhours-initial-label" class="muted">Carryover: +00:00</span>
+        <span id="overhours-initial-label" class="muted">Starting balance: +00:00</span>
         <span class="muted">·</span>
         <span id="overhours-logged-label" class="muted">Logged: +00:00</span>
       </div>
@@ -147,10 +147,10 @@
         <span id="overhours-projection-value" class="projection-value positive">+00:00</span>
       </div>
 
-      <div class="form-group carryover-group">
-        <label for="dashboard-carryover" class="field-label">Current Carryover Overhours Balance</label>
-        <input type="text" id="dashboard-carryover" class="field" placeholder="+00:00 or -02:15">
-        <p class="muted-small">Initial balance from your previous spreadsheet. Updates total calculation immediately.</p>
+      <div class="form-group starting-group">
+        <label for="dashboard-starting-balance" class="field-label">Starting balance</label>
+        <input type="text" id="dashboard-starting-balance" class="field" placeholder="+00:00 or -02:15">
+        <p class="muted-small">Overhours from before the days logged here, e.g. from your old spreadsheet or deleted days.</p>
       </div>
     </div>
 
@@ -383,11 +383,11 @@
       </div>
     </div>
 
-    <!-- Danger Zone: Delete All Entries -->
+    <!-- Danger Zone: Delete Entries -->
     <div class="card card-danger">
       <h2>Danger Zone</h2>
-      <p class="muted">Permanently delete all logged shifts. This will reset the logged overtime to zero.</p>
-      <button type="button" id="btn-delete-all" class="btn btn-danger btn-block">🗑️ Delete All Entries</button>
+      <p class="muted">Permanently delete old days or all logged shifts. You can keep your overhours balance.</p>
+      <button type="button" id="btn-delete-entries" class="btn btn-danger btn-block">🗑️ Delete Entries…</button>
     </div>
   </section>
 
@@ -515,9 +515,43 @@
   <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-message">
     <div class="confirm-inner">
       <p id="confirm-message" class="confirm-message">Discard unsaved changes?</p>
+      <div id="confirm-balance" class="confirm-balance" hidden>
+        <label class="confirm-check"><input type="checkbox" id="confirm-keep"><span id="confirm-keep-label"></span></label>
+        <div class="row-between confirm-result"><span>Balance afterwards</span><strong id="confirm-balance-value"></strong></div>
+      </div>
       <div class="row">
         <button type="button" id="btn-confirm-cancel" class="btn btn-ghost">Cancel</button>
         <button type="button" id="btn-confirm-ok" class="btn btn-danger">Discard</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== DELETE ENTRIES DIALOG ==================== -->
+  <dialog id="delete-dialog" class="confirm-dialog" aria-labelledby="delete-title">
+    <div class="confirm-inner">
+      <p id="delete-title" class="confirm-message">Delete entries</p>
+      <div id="delete-scope" class="segmented segmented-2" role="radiogroup" aria-label="Which entries">
+        <button type="button" class="segment active" data-scope="upto" role="radio" aria-checked="true">Up to a date</button>
+        <button type="button" class="segment" data-scope="all" role="radio" aria-checked="false">Everything</button>
+      </div>
+      <div id="delete-until" class="form-group">
+        <label for="input-delete-date" class="field-label">Up to and including</label>
+        <div class="date-picker">
+          <span id="delete-date-text" class="field date-field date-text" aria-hidden="true"></span>
+          <input type="date" id="input-delete-date" class="date-native">
+        </div>
+      </div>
+      <div class="delete-summary">
+        <p id="delete-count" class="muted-small" aria-live="polite"></p>
+        <p id="delete-warning" class="muted-small delete-warning" hidden></p>
+      </div>
+      <div id="delete-balance" class="confirm-balance">
+        <label class="confirm-check"><input type="checkbox" id="delete-keep"><span>Keep their hours in my balance</span></label>
+        <div class="row-between confirm-result"><span>Balance afterwards</span><strong id="delete-balance-value"></strong></div>
+      </div>
+      <div class="row">
+        <button type="button" id="btn-delete-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="btn-delete-ok" class="btn btn-danger">Delete</button>
       </div>
     </div>
   </dialog>

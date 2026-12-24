@@ -237,7 +237,7 @@ code {
   gap: 8px;
   font-size: 0.8rem;
 }
-.carryover-group {
+.starting-group {
   margin-top: 8px;
   border-top: 1px solid var(--border);
   padding-top: 10px;
@@ -493,6 +493,15 @@ code {
 }
 .confirm-dialog[open] .confirm-inner { animation: fade 0.15s ease-out; }
 .confirm-message { font-size: 1rem; font-weight: 600; line-height: 1.4; padding: 0 4px; }
+.confirm-balance { display: flex; flex-direction: column; gap: 14px; }
+.confirm-balance[hidden] { display: none; }
+.confirm-check { display: flex; align-items: center; gap: 10px; padding: 0 4px; font-size: 0.92rem; cursor: pointer; }
+.confirm-check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
+.confirm-result { padding: 10px 12px; background: var(--inset); border-radius: 12px; font-size: 0.9rem; }
+.confirm-result strong { font-family: ui-monospace, monospace; }
+.delete-summary { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
+.delete-warning { color: var(--warning); }
+#delete-until[hidden] { display: none; }
 
 /* --- Planned (future) days --- */
 .future-chip {

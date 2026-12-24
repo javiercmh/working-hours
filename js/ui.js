@@ -154,14 +154,24 @@ let confirmPending = null;
 /**
  * In-app replacement for window.confirm(): Android's WebView titles that dialog with the
  * page's internal address. Resolves true on the confirm button, false on Cancel, Esc,
- * Android back or a backdrop tap.
+ * Android back or a backdrop tap. `keep` adds a ticked "keep the hours" checkbox and the
+ * balance that results from it; read `#confirm-keep` once the answer is true.
  */
-export function askConfirm(message, { confirmLabel = 'Discard', danger = true } = {}) {
+export function askConfirm(message, { confirmLabel = 'Discard', danger = true, keep = null } = {}) {
   const dialog = $('confirm-dialog');
   if (!dialog || typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(message));
   if (confirmPending) return confirmPending;
 
   $('confirm-message').textContent = message;
+  $('confirm-balance').hidden = !keep;
+  if (keep) {
+    const box = $('confirm-keep');
+    const showBalance = () => { $('confirm-balance-value').textContent = keep.balance(box.checked); };
+    $('confirm-keep-label').textContent = keep.label;
+    box.checked = true;
+    box.onchange = showBalance;
+    showBalance();
+  }
   const ok = $('btn-confirm-ok');
   ok.textContent = confirmLabel;
   ok.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
@@ -835,20 +845,132 @@ export function setupTrackerEvents() {
   });
 
 
-  $('btn-sheet-delete')?.addEventListener('click', () => {
+  $('btn-sheet-delete')?.addEventListener('click', async () => {
     const entry = sheetEntry();
     if (!entry) return;
+    const carried = await confirmDayDelete(entry);
+    if (carried === null) return;
     const removed = store.removeEntry(entry.id);
+    if (removed) store.adjustStartingBalance(carried);
     syncReminder();
     closeSheet({ force: true });
     if (removed) {
       toast('Entry deleted', 'Undo', () => {
         store.restoreEntry(removed.entry, removed.index);
+        store.adjustStartingBalance(-carried);
         syncReminder();
         renderDashboard();
         refreshTodayFromStore();
       });
     }
+  });
+}
+
+/**
+ * Confirms deleting one day. Resolves the minutes to move into the starting balance (0 lets
+ * the total change), or null when cancelled. A day that adds nothing is not asked about.
+ */
+async function confirmDayDelete(entry) {
+  const minutes = store.countedOvertimeMinutes([entry]);
+  if (!minutes) return 0;
+
+  const { totalMins } = store.calcTotalOvertime();
+  const confirmed = await askConfirm(`Delete ${formatDate(entry.date, true)}?`, {
+    confirmLabel: 'Delete',
+    keep: {
+      label: 'Keep its hours in my balance',
+      balance: (checked) => store.minutesToTime(checked ? totalMins : totalMins - minutes, true)
+    }
+  });
+  if (!confirmed) return null;
+  return $('confirm-keep').checked ? minutes : 0;
+}
+
+// --- Delete Entries ---
+
+const dayCount = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+
+/**
+ * Asks which entries to delete: everything up to a date, or all of them. Resolves
+ * `{ list, all, carried }`, or null when cancelled, Esc, Android back or a backdrop tap.
+ */
+function askDeleteEntries() {
+  const dialog = $('delete-dialog');
+  const input = $('input-delete-date');
+  const keep = $('delete-keep');
+  const ok = $('btn-delete-ok');
+  const segments = [...document.querySelectorAll('#delete-scope .segment')];
+  let all = false;
+
+  // Today and planned days are not old, so "up to" ends yesterday; it starts at last month's end.
+  const now = new Date();
+  const lastMonthEnd = store.localIso(new Date(now.getFullYear(), now.getMonth(), 0));
+  input.max = getYesterdayIso();
+  input.value = lastMonthEnd;
+  keep.checked = true;
+
+  const selection = () => (all ? [...store.entries] : store.entries.filter((e) => e.date <= input.value));
+
+  const render = () => {
+    const list = selection();
+    const minutes = store.countedOvertimeMinutes(list);
+    const open = list.filter((e) => !e.transferred && !store.isPlanned(e)).length;
+    const { totalMins } = store.calcTotalOvertime();
+
+    segments.forEach((seg) => {
+      const active = (seg.dataset.scope === 'all') === all;
+      seg.classList.toggle('active', active);
+      seg.setAttribute('aria-checked', String(active));
+    });
+    $('delete-until').hidden = all;
+    $('delete-date-text').textContent = formatDate(input.value, true);
+    $('delete-count').textContent = list.length
+      ? `${dayCount(list.length)} will be deleted. This cannot be undone.`
+      : all ? 'Nothing logged yet.' : 'No days up to this date.';
+    $('delete-warning').textContent = `\u26a0 ${open} of them not yet in Excel`;
+    $('delete-warning').hidden = !open;
+    $('delete-balance').hidden = !minutes;
+    $('delete-balance-value').textContent = store.minutesToTime(keep.checked ? totalMins : totalMins - minutes, true);
+    ok.textContent = list.length ? `Delete ${dayCount(list.length)}` : 'Delete';
+    ok.disabled = !list.length;
+  };
+
+  segments.forEach((seg) => {
+    seg.onclick = () => {
+      all = seg.dataset.scope === 'all';
+      render();
+    };
+  });
+  input.onclick = () => {
+    try { input.showPicker?.(); } catch (_) {}
+  };
+  input.onchange = () => {
+    // Typed input can pass `max`, and a cleared field has no date at all.
+    if (!input.value) input.value = lastMonthEnd;
+    if (input.value > input.max) input.value = input.max;
+    render();
+  };
+  keep.onchange = render;
+  render();
+
+  return new Promise((resolve) => {
+    const finish = (confirmed) => {
+      const list = selection();
+      const carried = keep.checked ? store.countedOvertimeMinutes(list) : 0;
+      dialog.close();
+      resolve(confirmed ? { list, all, carried } : null);
+    };
+    ok.onclick = () => finish(true);
+    $('btn-delete-cancel').onclick = () => finish(false);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      finish(false);
+    };
+    dialog.onclick = (e) => {
+      if (e.target === dialog) finish(false);
+    };
+    dialog.showModal();
+    $('btn-delete-cancel').focus();
   });
 }
 
@@ -925,7 +1047,7 @@ function renderPermissionRow() {
 export function renderDashboard() {
   renderOverhours();
   renderShiftFeed();
-  initDashboardCarryover();
+  initStartingBalance();
 }
 
 export function renderOverhours() {
@@ -944,7 +1066,7 @@ export function renderOverhours() {
     badgeEl.textContent = balance.totalTime;
     badgeEl.className = `badge ${isPos ? 'positive' : 'negative'}`;
   }
-  if (initialEl) initialEl.textContent = `Carryover: ${balance.initialTime}`;
+  if (initialEl) initialEl.textContent = `Starting balance: ${balance.initialTime}`;
   if (loggedEl) loggedEl.textContent = `Logged: ${balance.loggedTime}`;
 
   const projection = $('overhours-projection');
@@ -962,19 +1084,19 @@ export function renderOverhours() {
   }
 }
 
-function initDashboardCarryover() {
-  const carryoverInput = $('dashboard-carryover');
-  if (!carryoverInput) return;
+function initStartingBalance() {
+  const startingInput = $('dashboard-starting-balance');
+  if (!startingInput) return;
 
-  carryoverInput.value = store.settings.initialOvertime || '+00:00';
-  carryoverInput.onchange = () => {
-    let val = carryoverInput.value.trim();
+  startingInput.value = store.settings.initialOvertime || '+00:00';
+  startingInput.onchange = () => {
+    let val = startingInput.value.trim();
     if (!val) val = '+00:00';
     if (!val.startsWith('+') && !val.startsWith('-')) val = `+${val}`;
     store.updateSetting('initialOvertime', val);
-    carryoverInput.value = val;
+    startingInput.value = val;
     renderOverhours();
-    toast('Carryover updated');
+    toast('Starting balance updated');
   };
 }
 
@@ -1359,14 +1481,15 @@ export function setupSettingsEvents() {
 
   initSwatches();
 
-  $('btn-delete-all')?.addEventListener('click', async () => {
-    const confirmed = await askConfirm('Delete all logged shifts? This cannot be undone.', { confirmLabel: 'Delete all' });
-    if (!confirmed) return;
-    store.clearAllEntries();
+  $('btn-delete-entries')?.addEventListener('click', async () => {
+    const choice = await askDeleteEntries();
+    if (!choice) return;
+    store.removeEntries(choice.list);
+    store.adjustStartingBalance(choice.carried);
     syncReminder();
     initTodayEditor();
     renderDashboard();
-    toast('All entries deleted');
+    toast(choice.all ? 'All entries deleted' : `${dayCount(choice.list.length)} deleted`);
   });
 }
 

@@ -263,7 +263,7 @@ export function isPlanned(entry, today = localIso()) {
 }
 
 /**
- * Calculates overall overtime balance: initial overtime carryover + sum of daily overtime
+ * Calculates overall overtime balance: starting balance + sum of daily overtime
  * up to and including today. Planned (future) entries only feed the projected balance.
  * Untracked days are completely ignored (not in entries, so 0 penalty).
  */
@@ -295,6 +295,19 @@ export function calcTotalOvertime(today = localIso()) {
     projectedMins,
     projectedTime: minutesToTime(projectedMins, true)
   };
+}
+
+/** Minutes these entries add to the balance today. Planned days add nothing yet. */
+export function countedOvertimeMinutes(list, today = localIso()) {
+  return list.reduce(
+    (sum, entry) => (isPlanned(entry, today) ? sum : sum + calcDayOvertimeMinutes(entry, settings.dailyTargetTime)),
+    0
+  );
+}
+
+/** Moves the starting balance, so that deleted days can stay part of the total. */
+export function adjustStartingBalance(minutes) {
+  updateSetting('initialOvertime', minutesToTime(timeToMinutes(settings.initialOvertime) + minutes, true));
 }
 
 /**
@@ -569,10 +582,11 @@ export function toggleTransferred(id) {
   return entry ? setTransferred(id, !entry.transferred) : null;
 }
 
-export function clearAllEntries() {
-  entries = [];
+/** Removes several entries at once, e.g. everything up to a date. */
+export function removeEntries(list) {
+  const gone = new Set(list);
+  entries = entries.filter((e) => !gone.has(e));
   saveEntries();
-  return entries;
 }
 
 export function removeEntry(id) {
