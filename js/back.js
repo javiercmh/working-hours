@@ -3,8 +3,13 @@
 // screen, and the entry is added again if there is still somewhere to go back to.
 export function installBack({ isOpen, closeTop }) {
   let guarded = Boolean(history.state?.backGuard), removing = null, scheduled = false;
+  // App² counts history entries only from its page-finished hook, which runs after this module: an entry pushed at
+  // launch (opened straight into Settings) would be missed, so the first one waits for the hook.
+  let waits = 0;
+  const uncounted = () => window.AndroidStorage && !window.__app2HistoryTracking && waits < 50;
   function sync() {
     if (removing) return;
+    if (isOpen() && !guarded && uncounted()) { waits++; setTimeout(schedule, 100); return; }
     if (isOpen() && !guarded) { guarded = true; history.pushState({ ...history.state, backGuard: true }, ''); }
     else if (!isOpen() && guarded) { guarded = false; removing = setTimeout(removed, 1000); history.back(); }
   }
