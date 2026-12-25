@@ -321,7 +321,11 @@ export function createUpdates({
     if (signature === bannerShown) return;
     hideBanner();
     bannerShown = signature;
-    banner = el('div', 'update-banner', el('p', '', `Update available for ${name.replace(/-/g, '\u2011')}`), el('div', 'update-banner-actions',
+    let subject = name;
+    // Only the app package is new: inside App² that is App², which hostReview() does not name.
+    if (!files) subject = await updates.hostReview().then(value => value?.name ? name : 'App²', () => 'App²');
+    if (silenced || bannerShown !== signature || banner) return;
+    banner = el('div', 'update-banner', el('p', '', `Update available for ${subject.replace(/-/g, '\u2011')}`), el('div', 'update-banner-actions',
       button('update-quiet', 'Later', () => { write(DISMISSED, signature); hideBanner(); }),
       button('update-primary', 'Review', open)));
     banner.setAttribute('role', 'status');
