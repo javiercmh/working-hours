@@ -45,6 +45,7 @@ $$\text{UI (ui.js)} \longrightarrow \text{Store (store.js)} \longrightarrow \tex
 | `js/ui.js` | Presentation | DOM rendering, German date formatting, live net previews, autosave scheduling, the editor sheet, transfer checkboxes, theme application, and toast notifications. Never calls the bridge directly. |
 | `js/bridge.js` | Host Bridge | Also wraps the scheduled-notification API (`scheduleNotification` / `cancelScheduledNotification`) and exact-alarm access. A `setTimeout` is used only in browser previews, where it lasts only while the page remains open. |
 | `js/backup.js` | Presentation | The app’s own Backup & restore bottom sheet (laid out like App²’s native one) and restore confirmation over the host’s file pickers (`hostSettings.exportData`, `chooseRestore`, `applyRestore`). |
+| `js/updates.js` | Presentation | The app’s own update banner and sheet (identical to the App² starter template’s): reviews and installs file and app updates, and finishes what is left after a reload or restart. Unsaved edits are flushed before installing. |
 | `js/timefield.js` | Time Control | Reusable 24h `HH:MM` stepper (±15 min, snap-to-grid, hold-to-repeat, free typing). Replaces `<input type="time">`, whose 12h/24h format follows device locale. |
 | `js/store.js` | Data & State | Business logic, `HH:MM` time math, overhours calculations, and file synchronization with `data/*.json`. |
 | `js/back.js` | Navigation | Android Back: the one history entry kept while a dialog is open or another tab than Today is shown. |

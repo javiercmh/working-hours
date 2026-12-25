@@ -3,6 +3,7 @@
 
 import * as store from './store.js';
 import { createBackupDialog } from './backup.js';
+import { createUpdates } from './updates.js';
 import * as bridge from './bridge.js';
 import { attachTimeField } from './timefield.js';
 
@@ -1556,8 +1557,10 @@ function bindHostListeners() {
     if (ownsBackup) backup.open();
     else bridge.hostSettings.openBackup(themePayload()).catch((err) => toast(err.message));
   });
+  const updateScreens = createUpdates({ updates: bridge.updates, name: 'Working Hours', toast, beforeInstall: flushSave });
+  updateScreens.start();
   $('btn-host-updates')?.addEventListener('click', () => {
-    bridge.updates.open().catch((err) => toast(err.message));
+    updateScreens.open().catch((err) => toast(err.message));
   });
   const syncAll = () => {
     syncReminder();

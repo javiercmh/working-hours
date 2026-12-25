@@ -1,6 +1,9 @@
 // backup.js — the app's own Backup & restore sheet and restore confirmation. The host supplies the system file pickers
 // (hostSettings.exportData / chooseRestore / applyRestore); hosts without them show their own screen.
 
+// restoreResult() rejects with these when there is no outcome to read; any other code is a failed restore.
+const NO_RESTORE_RESULT = ['invalid_request', 'unavailable', 'not_visible', 'timeout'];
+
 export function createBackupDialog({ hostSettings, toast, classes, beforeRestore = () => {} }) {
   let dialog = null;
   let sheet = null;
@@ -90,7 +93,9 @@ export function createBackupDialog({ hostSettings, toast, classes, beforeRestore
       try {
         const result = await hostSettings.restoreResult();
         if (result?.restored) toast('Data restored.');
-      } catch { /* hosts without bridged backup */ }
+      } catch (error) {
+        if (!NO_RESTORE_RESULT.includes(error.code)) failed(error);
+      }
     }
   };
 }
