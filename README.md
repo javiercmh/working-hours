@@ -1,18 +1,20 @@
 # Working Hours
 
-An offline-first working-hours tracker for [App²](https://github.com/javiercmh/appapp), built with plain HTML, CSS and JavaScript.
+An offline-first working-hours tracker for Android 8 or later. **[Download the latest release](https://github.com/javiercmh/working-hours/releases/latest)**.
 
-Track shifts and breaks, calculate overtime, plan time off from your overtime ahead of time, mark entries transferred to a spreadsheet, get warnings for German working time limits (daily maximum, breaks, rest between days), and configure end-of-day reminders. Reminders require App² on Android; browser previews work only while the page is open.
+Track shifts and breaks, calculate overtime, plan time off from your overtime ahead of time, mark entries transferred to a spreadsheet, get warnings for German working time limits (daily maximum, breaks, rest between days), and configure end-of-day reminders. Reminders need the Android app; in a browser preview they work only while the page is open.
 
-## Use with App²
+## Install
 
-Import this public repository in App² using its GitHub import feature:
+On your phone, open the [latest release](https://github.com/javiercmh/working-hours/releases/latest), download the file ending in `.apk` and open it. Android may ask you to allow installs from your browser. Later versions install over it and keep your data.
 
-https://github.com/javiercmh/working-hours
+### Use it inside App²
 
-Import it as a new subapp. This repository starts with empty shift records and default settings. It does not contain or update any existing phone workspace.
+Working Hours also runs in [App²](https://github.com/javiercmh/appapp), which lets you inspect and change its code. Import `https://github.com/javiercmh/working-hours` there as a new subapp. It starts with empty shift records and default settings, and keeps its data separate from the standalone app.
 
 ## Browser preview
+
+The app is plain HTML, CSS and JavaScript, with no build step.
 
 Use Python 3, with no extra dependencies:
 
