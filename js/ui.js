@@ -1559,8 +1559,15 @@ function bindHostListeners() {
   });
   const updateScreens = createUpdates({ updates: bridge.updates, name: 'Working Hours', toast, beforeInstall: flushSave });
   updateScreens.start();
+  updateScreens.attachPull({
+    target: $('pane-today'),
+    enabled: () => store.settings.pullToCheckUpdates !== false
+  });
   $('btn-host-updates')?.addEventListener('click', () => {
     updateScreens.open().catch((err) => toast(err.message));
+  });
+  $('pull-to-check-updates')?.addEventListener('change', (e) => {
+    store.updateSetting('pullToCheckUpdates', e.target.checked);
   });
   const syncAll = () => {
     syncReminder();
@@ -1583,6 +1590,8 @@ export async function refreshHostSettings() {
   const updatesBtn = $('btn-host-updates');
   const updatesSub = $('host-updates-sub');
   const updatesBadge = $('host-updates-badge');
+  const pullRow = $('pull-to-check-updates-row');
+  const pullToggle = $('pull-to-check-updates');
   if (!card) return;
 
   let anyVisible = false;
@@ -1604,6 +1613,8 @@ export async function refreshHostSettings() {
 
   if (updatesBtn) {
     updatesBtn.hidden = !bridge.updates.available;
+    if (pullRow) pullRow.hidden = !bridge.updates.available;
+    if (pullToggle) pullToggle.checked = store.settings.pullToCheckUpdates !== false;
     if (bridge.updates.available) {
       anyVisible = true;
       const updateInfo = await bridge.updates.status().catch(() => null);

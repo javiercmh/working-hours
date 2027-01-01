@@ -23,7 +23,8 @@ export const DEFAULT_SETTINGS = {
   maxDailyTime: '10:00',
   breakCheckEnabled: true,
   restCheckEnabled: true,
-  minRestTime: '11:00'
+  minRestTime: '11:00',
+  pullToCheckUpdates: true
 };
 
 // How dates are shown: German 29.12.2026, British 29/12/2026, US 12/29/2026, ISO 2026-12-29.
@@ -631,6 +632,7 @@ export function loadSettings() {
     settings = { ...DEFAULT_SETTINGS, ...parsed };
     settings.workingDays = normalizeWorkingDays(settings.workingDays);
     settings.dateFormat = normalizeDateFormat(settings.dateFormat);
+    settings.pullToCheckUpdates = settings.pullToCheckUpdates !== false;
   } catch (err) {
     console.error(`[store] ${SETTINGS_FILE} parse error, using defaults:`, err);
     settings = { ...DEFAULT_SETTINGS };

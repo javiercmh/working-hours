@@ -332,14 +332,85 @@ export function createUpdates({
     document.body.append(banner);
   }
 
+  let opening = false;
   async function open() {
-    if (!drawn) { await updates.open(); return; }
-    show();
-    await check();
+    if (!updates.available || opening) return;
+    opening = true;
+    try {
+      if (!drawn) { await updates.open(); return; }
+      show();
+      await check();
+    } finally {
+      opening = false;
+    }
+  }
+
+  // Pull down at the top of the home pane to check for updates (disabled when updates are unavailable, e.g. store builds).
+  function attachPull({ target, enabled = () => true, ignore = () => false } = {}) {
+    if (!target || !updates.available) return () => {};
+    const threshold = 72;
+    const indicator = el('div', 'pull-update-indicator');
+    indicator.setAttribute('aria-hidden', 'true');
+    indicator.hidden = true;
+    document.body.append(indicator);
+    let startPoint = null;
+    let distance = 0;
+
+    const canPull = () => Boolean(updates.available) && enabled() && !opening && !busy && !sheet?.open
+      && target.classList.contains('active') && (globalThis.scrollY || 0) <= 0
+      && !document.querySelector?.('dialog[open]');
+    const keepsDrag = node => {
+      const field = node?.closest?.('input, textarea, select, [contenteditable]');
+      if (field && (field.tagName !== 'TEXTAREA' || document.body?.classList?.contains('kb')
+        || field.scrollHeight > field.clientHeight)) return true;
+      return Boolean(ignore(node));
+    };
+    const reset = () => {
+      startPoint = null;
+      distance = 0;
+      indicator.hidden = true;
+    };
+    const onTouchStart = event => {
+      reset();
+      if (event.touches.length !== 1 || !canPull() || keepsDrag(event.target)) return;
+      const { clientX, clientY } = event.touches[0];
+      startPoint = { clientX, clientY };
+    };
+    const onTouchMove = event => {
+      if (!startPoint) return;
+      if (event.touches.length !== 1 || !canPull() || !event.cancelable) { reset(); return; }
+      const { clientX, clientY } = event.touches[0];
+      const delta = clientY - startPoint.clientY;
+      if (delta <= 0 || Math.abs(clientX - startPoint.clientX) > delta) { reset(); return; }
+      event.preventDefault();
+      distance = delta;
+      const progress = Math.min(delta / threshold, 1);
+      indicator.hidden = false;
+      indicator.style.transform = `translateY(${progress * 36}px) rotate(${progress * 360}deg)`;
+    };
+    const onTouchEnd = () => {
+      const ready = distance >= threshold && canPull();
+      reset();
+      if (ready) open().catch(() => toast('Could not open updates. Try again.'));
+    };
+
+    target.addEventListener('touchstart', onTouchStart, { passive: true });
+    target.addEventListener('touchmove', onTouchMove, { passive: false });
+    target.addEventListener('touchcancel', reset);
+    target.addEventListener('touchend', onTouchEnd);
+    return () => {
+      reset();
+      target.removeEventListener('touchstart', onTouchStart);
+      target.removeEventListener('touchmove', onTouchMove);
+      target.removeEventListener('touchcancel', reset);
+      target.removeEventListener('touchend', onTouchEnd);
+      indicator.remove();
+    };
   }
 
   return {
     open,
+    attachPull,
     // Once per page load. Takes over from App²'s own banner where the host lets the page draw updates.
     async start() {
       if (!updates.available) return;

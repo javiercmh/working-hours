@@ -1259,3 +1259,5 @@ body.kb .tabbar { display: none; }
 .update-banner p { flex: 1 1 140px; margin: 0; font-size: 0.92rem; }
 .update-banner-actions { display: flex; gap: 6px; }
 .update-banner button { min-height: 40px; }
+.pull-update-indicator { position: fixed; z-index: 40; top: max(env(safe-area-inset-top), var(--app-inset-top, 0px)); left: calc(50% - 14px); width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; background: var(--surface-solid); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .pull-update-indicator { transform: translateY(36px) !important; } }
